@@ -1,6 +1,7 @@
 # What Glasshouse cannot promise
 
-Written by the red-team agent, which did not build the tool.
+Written by the red-team agent, which did not build the tool. The lead updated the reading-list numbers
+after the last change.
 
 ## The reading list misses most hidden facts
 
@@ -11,14 +12,15 @@ No rule was tuned to them. The boards are in `internal/audit/testdata/stories`.
 
 | Eight hidden facts | Reading list | Newest five minutes of unread | Alarm or warning |
 | --- | --- | --- | --- |
-| Each board alone (105 to 391 unread words) | 2 | **7** | 3 |
-| Mixed with other teams (540 to 1,295) | 2 | **7** | 3 |
+| Each board alone (105 to 391 unread words) | 7 | 7 | 3 |
+| Mixed with other teams (540 to 1,295) | 3 | **7** | 3 |
 | Mixed with five times as much (2,280 to 4,911) | **2** | 0 | 3 |
 
-**A human who reads only the list learns the important fact in 2 of 8 cases.** While everything
-unread fits in about five minutes, simply reading it wins easily, so `brief` now says how long that
-would take. The list helps only on boards too busy to read, and still misses 6 of 8. I added the
-last row after seeing the first two, because those boards were barely longer than five minutes.
+**On a busy board, a human who reads only the list learns the important fact in 2 of 8 cases.** The
+list first scored 2 in every row, worse than reading the newest messages. It now shows everything
+when everything unread fits in five minutes, which lifted the first row to 7. That change came from
+these results, so the first two rows no longer count as independent evidence. The last row was added
+after the first two were seen, because those boards were barely longer than five minutes.
 
 The list found facts filed as findings. It missed those in notes, questions and decisions, and one
 the human had already marked as read. The four healthy boards drew 4 warnings and no alarms; three

@@ -115,8 +115,8 @@ func TestExtendsRefusesToCompareAFileWithItself(t *testing.T) {
 func TestBriefSaysWhatItLeftOut(t *testing.T) {
 	tempLedger(t)
 	cli(t, 0, "post", "-as", "bot", "-kind", "escalation", "Please look at the colour of the button.")
-	for range 3 {
-		cli(t, 0, "post", "-as", "bot", "The hook keeps falling after stop.")
+	for range 3 { // together too long for the five-minute budget
+		cli(t, 0, "post", "-as", "bot", strings.Repeat("The hook keeps falling after stop. ", 80))
 	}
 	got := cli(t, 0, "brief")
 	contains(t, got, "3 other unread messages are not on this list")
@@ -126,6 +126,14 @@ func TestBriefSaysWhatItLeftOut(t *testing.T) {
 
 func TestEmptyBriefStillCountsTheUnread(t *testing.T) {
 	tempLedger(t)
-	cli(t, 0, "post", "-as", "bot", "The hook keeps falling after stop.")
+	cli(t, 0, "post", "-as", "bot", strings.Repeat("The hook keeps falling after stop. ", 250))
 	contains(t, cli(t, 0, "brief"), "1 other unread message is not on this list")
+}
+
+func TestBriefShowsEverythingThatFits(t *testing.T) {
+	tempLedger(t)
+	cli(t, 0, "post", "-as", "bot", "The hook keeps falling after stop.")
+	got := cli(t, 0, "brief")
+	contains(t, got, "The hook keeps falling after stop.")
+	contains(t, got, "everything unread fits")
 }

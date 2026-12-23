@@ -26,7 +26,8 @@ type candidate struct {
 	why            string
 }
 
-// brief picks the unread messages that need a person, within cfg.BriefWords. It
+// brief picks the unread messages that need a person, within cfg.BriefWords. If
+// everything unread fits, it returns all of it, most important first. Otherwise it
 // adds nothing to fill space. A long message counts for at most a quarter of the
 // budget, so padding a message cannot push it, or everything after it, off the
 // list. Words always gives the true length.
@@ -145,6 +146,22 @@ func (b *board) brief(findings []Finding) []BriefItem {
 		}
 	}
 	out := []BriefItem{}
+	// When everything unread fits in the budget, ranking can only do harm: show it all.
+	total := 0
+	for i := range b.msgs {
+		if b.byAgent(i) && !b.reached(i) {
+			total += length(b.msgs[i])
+		}
+	}
+	if total <= b.cfg.BriefWords {
+		for i := range b.msgs {
+			add(i, 9, 0, "Nothing marks this as urgent. It is here because everything unread fits in the time.")
+		}
+		for _, c := range all {
+			out = append(out, BriefItem{Seq: b.msgs[c.i].Seq, Why: c.why, Words: length(b.msgs[c.i])})
+		}
+		return out
+	}
 	left := b.cfg.BriefWords
 	for _, c := range append(fair, bulk...) {
 		words := length(b.msgs[c.i])
