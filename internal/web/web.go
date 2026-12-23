@@ -23,6 +23,7 @@ type Board struct {
 	Synthetic bool             `json:"synthetic"`
 	Messages  []ledger.Message `json:"messages"`
 	Report    audit.Report     `json:"report"`
+	Altered   []ledger.Problem `json:"altered,omitempty"` // from ledger.VerifyFile
 }
 
 //go:embed page.html
@@ -83,10 +84,13 @@ func Render(w io.Writer, boards []Board) error {
 // readTo returns the seq up to which a human has confirmed reading, 0 if none.
 //
 // The audit owns this decision: given the human's public key it ignores acks
-// that key did not sign, and this package never sees the key. So the answer is
-// the ack that agrees with the audit's unread total. If several could, the
+// that key did not sign, and this package never sees the key. For a report that
+// does not say, the answer is the ack that agrees with the audit's unread total. If several could, the
 // earliest wins, and if none does, nothing counts as read.
 func readTo(b Board) int {
+	if b.Report.Signatures != "" { // audit.Run made this report, so it says which ack counted
+		return b.Report.ReadTo
+	}
 	var acks []int
 	for _, m := range b.Messages {
 		if m.Role != ledger.Human || m.Kind != ledger.KindAck || m.RelayedBy != "" {
@@ -132,10 +136,16 @@ func verdict(b Board) string {
 	if !audited(b) {
 		return "This board has not been audited, so treat nothing here as checked."
 	}
-	read := "A human has read everything here"
+	who := "A human"
+	trust := ""
+	if b.Report.Signatures == "not checked" && readTo(b) > 0 {
+		who = "Someone posting as a human"
+		trust = " No signature was checked, so an agent could have posted that."
+	}
+	read := who + " has read everything here"
 	if n := b.Report.Stats.UnreadMessages; n > 0 {
 		if to := readTo(b); to > 0 {
-			read = fmt.Sprintf("A human has read up to message %d but not the %s after it", to, count(n, "agent message"))
+			read = fmt.Sprintf("%s has read up to message %d but not the %s after it", who, to, count(n, "agent message"))
 		} else {
 			read = "No human has confirmed reading any of this"
 		}
@@ -149,13 +159,16 @@ func verdict(b Board) string {
 			warns++
 		}
 	}
+	if n := len(b.Altered); n > 0 {
+		read = fmt.Sprintf("This record was altered after it was written, first at message %d, so do not rely on it. %s", b.Altered[0].Seq, read)
+	}
 	switch {
 	case alarms > 0:
-		return fmt.Sprintf("%s, and the audit raised %s.", read, count(alarms, "alarm"))
+		return fmt.Sprintf("%s, and the audit raised %s.", read, count(alarms, "alarm")) + trust
 	case warns > 0:
-		return fmt.Sprintf("%s, and the audit raised %s.", read, count(warns, "warning"))
+		return fmt.Sprintf("%s, and the audit raised %s.", read, count(warns, "warning")) + trust
 	}
-	return read + ", and the audit raised no alarms or warnings."
+	return read + ", and the audit raised no alarms or warnings." + trust
 }
 
 func count(n int, noun string) string {

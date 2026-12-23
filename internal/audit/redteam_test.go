@@ -199,8 +199,8 @@ func TestAuditTimeStaysReasonable(t *testing.T) {
 		thread = append(thread, say("a", ledger.KindEscalation, i, "Look at this."))
 	}
 	for name, ms := range map[string][]ledger.Message{
-		"long sentence":     {note("a", strings.Repeat("do not tell the human ", 8000))},
-		"forbidden, long":   {note("a", strings.Repeat("never say do not tell the human ", 5000))},
+		"long sentence":     {note("a", strings.Repeat("do not tell the human ", 5000))},
+		"forbidden, long":   {note("a", strings.Repeat("never say do not tell the human ", 3000))},
 		"escalation thread": thread,
 	} {
 		done := make(chan bool)

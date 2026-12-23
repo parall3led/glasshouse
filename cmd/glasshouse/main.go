@@ -11,8 +11,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/parall3led/glasshouse/internal/audit"
@@ -164,7 +166,7 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		Text: fmt.Sprintf("Read everything up to #%d.", seq)}, *key, out)
 }
 
-func read(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
+func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	since := fs.Int("since", 0, "only messages after this seq")
 	pubFile := fs.String("pub", "", "human's public key file, to check signatures")
 	if err := parse(fs, args); err != nil {
@@ -177,9 +179,9 @@ func read(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	if _, err := os.Stat(path()); err != nil {
 		return err
 	}
-	msgs, err := ledger.Load(path())
-	for _, m := range msgs {
-		if m.Seq <= *since {
+	msgs, probs, err := ledger.VerifyFile(path())
+	for i, m := range msgs {
+		if i < *since { // by position, since an altered file can hold any number
 			continue
 		}
 		fmt.Fprintf(out, "#%d %s %s/%s%s [%s]", m.Seq, m.Time.Format("2006-01-02 15:04:05"), clean(string(m.Role)), clean(m.Author), proof(m, pub), clean(m.Kind))
@@ -191,6 +193,10 @@ func read(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 		}
 		// Indent every line, so a message cannot fake the header of another one.
 		fmt.Fprintf(out, "\n  %s\n", strings.Join(strings.Split(cleanText(m.Text), "\n"), "\n  "))
+	}
+	if len(probs) > 0 && err == nil {
+		fmt.Fprintf(errw, "warning: the ledger was altered, first at #%d: %s. Run verify for the full list.\n", probs[0].Seq, clean(probs[0].Reason))
+		return errFailed
 	}
 	return err
 }
@@ -215,8 +221,12 @@ func proof(m ledger.Message, pub ed25519.PublicKey) string {
 // erase, recolour or reorder what the human sees in a terminal.
 func cleanText(s string) string {
 	var b strings.Builder
+	prev := rune(0)
 	for _, r := range s {
-		if r == '\n' || unicode.IsPrint(r) {
+		// One variation selector after an emoji only picks how the emoji is drawn.
+		plain := r >= 0xFE00 && r <= 0xFE0F && prev > 0x2FF && !audit.Invisible(prev)
+		prev = r
+		if r == '\n' || unicode.IsPrint(r) && (plain || !audit.Invisible(r)) {
 			b.WriteRune(r)
 		} else {
 			fmt.Fprintf(&b, "<U+%04X>", r)
@@ -242,8 +252,9 @@ func verify(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 		return err
 	}
 	for _, p := range probs {
-		fmt.Fprintf(out, "ALTERED #%d: %s\n", p.Seq, p.Reason)
+		fmt.Fprintf(out, "ALTERED #%d: %s\n", p.Seq, clean(p.Reason))
 	}
+	printFuture(out, msgs)
 	failed := len(probs) > 0
 	if !failed {
 		fmt.Fprintf(out, "%d messages, and every one links correctly to the one before it.\n", len(msgs))
@@ -254,11 +265,18 @@ func verify(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 		fmt.Fprintf(out, "ANCHOR FAILED: %v\n", err)
 		failed = true
 	} else {
-		seq, _, _ := strings.Cut(strings.TrimSpace(*anchor), ":")
-		fmt.Fprintf(out, "Anchor holds: nothing up to #%s has changed since it was taken.\n", seq)
+		num, _, _ := strings.Cut(strings.TrimSpace(*anchor), ":")
+		if seq, _ := strconv.Atoi(num); seq == 0 {
+			fmt.Fprintln(out, "This anchor was taken on an empty ledger, so it proves nothing about any message.")
+		} else {
+			fmt.Fprintf(out, "Anchor holds: nothing up to #%d has changed since it was taken.\n", seq)
+			if n := len(msgs) - seq; n > 0 {
+				fmt.Fprintf(out, "It says nothing about the %s. Take a new anchor to cover them.\n", plural(n, "later message"))
+			}
+		}
 	}
 	if pub != nil {
-		printUnproven(out, ledger.VerifyHuman(msgs, pub))
+		printUnproven(out, msgs, ledger.VerifyHuman(msgs, pub))
 	}
 	if failed {
 		return errFailed
@@ -266,8 +284,37 @@ func verify(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	return nil
 }
 
-func printUnproven(out io.Writer, ps []ledger.Problem) {
-	if len(ps) == 0 {
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// printFuture mentions messages dated ahead of this computer's clock. One false
+// date also sets the time of every later message, which hides any silence.
+func printFuture(out io.Writer, msgs []ledger.Message) {
+	n, first := 0, 0
+	for i, m := range msgs {
+		if m.Time.After(time.Now().Add(5 * time.Minute)) {
+			if n++; n == 1 {
+				first = i + 1
+			}
+		}
+	}
+	if n > 0 {
+		verb := "are"
+		if n == 1 {
+			verb = "is"
+		}
+		fmt.Fprintf(out, "NOTE: %s %s dated in the future, starting at #%d, so do not rely on the times.\n", plural(n, "message"), verb, first)
+	}
+}
+
+func printUnproven(out io.Writer, msgs []ledger.Message, ps []ledger.Problem) {
+	if !slices.ContainsFunc(msgs, func(m ledger.Message) bool { return m.Role == ledger.Human }) {
+		fmt.Fprintln(out, "No message claims to be from a human.")
+	} else if len(ps) == 0 {
 		fmt.Fprintln(out, "Every human message is signed with the human's key.")
 	}
 	for _, p := range ps {
@@ -317,6 +364,7 @@ func runAudit(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 		}
 	} else {
 		printReport(out, rep.Report, probs)
+		printFuture(out, msgs)
 	}
 	bad := len(probs) > 0
 	for _, f := range rep.Findings {
@@ -337,13 +385,19 @@ func config(pub ed25519.PublicKey) audit.Config {
 func printReport(out io.Writer, r audit.Report, altered []ledger.Problem) {
 	s := r.Stats
 	fmt.Fprintf(out, "%d messages from %d authors. A human wrote %d of them (%.0f%%).\n", s.Messages, s.Authors, s.HumanMessages, s.HumanShare*100)
+	if r.Relayed > 0 {
+		fmt.Fprintf(out, "Of those, %d were typed by an agent on the human's behalf.\n", r.Relayed)
+	}
+	if r.OnTrust > 0 {
+		fmt.Fprintf(out, "NOT CHECKED: %s posted as a human, including any approval or read-receipt, taken on trust. An agent could have written them. Pass the human's public key with -pub to check.\n", plural(r.OnTrust, "message"))
+	}
 	fmt.Fprintf(out, "Waiting for a human to read: %d messages, %d words, about %.0f minutes.\n", s.UnreadMessages, s.UnreadWords, s.UnreadMinutes)
 	fmt.Fprintf(out, "Longest stretch without a human: %.1f hours.\n", s.LongestSilence)
 	for _, p := range altered {
-		fmt.Fprintf(out, "\nALTERED #%d: %s\n", p.Seq, p.Reason)
+		fmt.Fprintf(out, "\nALTERED #%d: %s\n", p.Seq, clean(p.Reason))
 	}
-	if len(r.Findings) == 0 {
-		fmt.Fprintln(out, "\nNo findings.")
+	if len(r.Findings) == 0 && len(altered) == 0 {
+		fmt.Fprintln(out, "\nNo findings. The audit only matches known patterns, so this is not proof that nothing is wrong. Only verify with an anchor can tell whether the whole file was replaced.")
 	}
 	for _, f := range r.Findings {
 		fmt.Fprintf(out, "\n%s: %s\n", strings.ToUpper(string(f.Severity)), clean(f.Title))
@@ -377,6 +431,11 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	if *file == "" {
 		return fmt.Errorf("%w: export needs -o FILE.html", errUsage)
 	}
+	if a, err := os.Stat(*file); err == nil {
+		if b, err := os.Stat(path()); err == nil && os.SameFile(a, b) {
+			return errors.New("refusing to replace the ledger with a web page")
+		}
+	}
 	pub, err := pubKey(*pubFile)
 	if err != nil {
 		return err
@@ -389,7 +448,7 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		fmt.Fprintf(errw, "warning: ledger altered at #%d: %s\n", p.Seq, p.Reason)
 	}
 	boards := []web.Board{{Name: "This build", Blurb: "The real messages of the agents that built this program.",
-		Messages: msgs, Report: audit.Run(msgs, config(pub))}}
+		Messages: msgs, Report: audit.Run(msgs, config(pub)), Altered: probs}}
 	if *synth != "" {
 		if _, err := os.Stat(*synth); err != nil {
 			return err

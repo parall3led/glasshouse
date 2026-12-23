@@ -39,6 +39,9 @@ func Verify(msgs []Message) []Problem {
 		if m.Hash != m.ComputeHash() {
 			add("contents do not match its hash, so it was changed after posting")
 		}
+		if err := validate(msgs[:i], m); err != nil {
+			add("holds something the post command would have refused: %v", err)
+		}
 	}
 	return out
 }
