@@ -174,10 +174,15 @@ func (b *board) escalations() []Finding {
 
 // humanBelow looks through every reply under seq for a human, first-hand or relayed.
 func (b *board) humanBelow(seq int) (direct, viaAgent bool) {
+	done := map[int]bool{} // a damaged ledger may repeat a seq
 	for todo := []int{seq}; len(todo) > 0; {
-		next := b.children[todo[0]]
+		at := todo[0]
 		todo = todo[1:]
-		for _, i := range next { // replies always have a higher seq, so this ends
+		if done[at] {
+			continue
+		}
+		done[at] = true
+		for _, i := range b.children[at] {
 			direct = direct || b.who[i] == human
 			viaAgent = viaAgent || b.who[i] == relayed
 			todo = append(todo, b.msgs[i].Seq)

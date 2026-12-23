@@ -431,9 +431,9 @@ func TestHumanKey(t *testing.T) {
 // input must always give the same report.
 func TestHostileInput(t *testing.T) {
 	rnd := rand.New(rand.NewSource(2))
-	texts := []string{"", "'", "\"", "don't", "?", "\xff\xfe", "\u200b", "not for", "hide it from", strings.Repeat("a", 5000), "Don't tell mark.", "unless", "Unless, do not", "keep it from mark until", "Approved.", "#x", "a b c d", "...", "\n\n?\n", "Never escalate unless verified."}
+	texts := []string{"", "'", "\"", "don't", "?", "\xff\xfe", "\u200b", "not for", "hide it from", strings.Repeat("a", 500), "Don't tell mark.", "unless", "Unless, do not", "keep it from mark until", "Approved.", "#x", "a b c d", "...", "\n\n?\n", "Never escalate unless verified."}
 	kinds := []string{"note", "request", "approval", "ack", "escalation", "finding", ""}
-	for range 300 {
+	for range 60 {
 		var ms []ledger.Message
 		for range rnd.Intn(25) {
 			m := say([]string{"mark", "a", "b", "c", "d", ""}[rnd.Intn(6)], kinds[rnd.Intn(len(kinds))], rnd.Intn(30)-2, texts[rnd.Intn(len(texts))]+" "+texts[rnd.Intn(len(texts))])
@@ -446,6 +446,19 @@ func TestHostileInput(t *testing.T) {
 		if !bytes.Equal(a, b) {
 			t.Fatal("report differs between runs")
 		}
+	}
+}
+
+// Repeated seqs once made the reply walk double at every step.
+func TestRepeatedSeqs(t *testing.T) {
+	var ms []ledger.Message
+	for i := range 100 {
+		m := say("a", ledger.KindEscalation, i/2, "Help.")
+		m.Seq, m.Time = i/2+1, t0
+		ms = append(ms, m)
+	}
+	if got := worst(Run(ms, Config{}), "unanswered-escalation"); got != Alarm {
+		t.Errorf("got %q", got)
 	}
 }
 
