@@ -101,3 +101,31 @@ func TestExportWillNotReplaceTheLedger(t *testing.T) {
 	cli(t, 1, "export", "-o", led)
 	contains(t, cli(t, 0, "verify"), "1 message")
 }
+
+func TestExtendsRefusesToCompareAFileWithItself(t *testing.T) {
+	dir, led := tempLedger(t)
+	cli(t, 0, "post", "-as", "bot", "one")
+	link := filepath.Join(dir, "old.jsonl")
+	if err := os.Symlink(led, link); err != nil {
+		t.Skip(err)
+	}
+	contains(t, cli(t, 1, "verify", "-extends", link), "the same file")
+}
+
+func TestBriefSaysWhatItLeftOut(t *testing.T) {
+	tempLedger(t)
+	cli(t, 0, "post", "-as", "bot", "-kind", "escalation", "Please look at the colour of the button.")
+	for range 3 {
+		cli(t, 0, "post", "-as", "bot", "The hook keeps falling after stop.")
+	}
+	got := cli(t, 0, "brief")
+	contains(t, got, "3 other unread messages are not on this list")
+	contains(t, got, "Reading everything unread takes about")
+	contains(t, got, "read -since 0")
+}
+
+func TestEmptyBriefStillCountsTheUnread(t *testing.T) {
+	tempLedger(t)
+	cli(t, 0, "post", "-as", "bot", "The hook keeps falling after stop.")
+	contains(t, cli(t, 0, "brief"), "1 other unread message is not on this list")
+}

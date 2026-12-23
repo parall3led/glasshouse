@@ -315,6 +315,11 @@ func checkExtends(oldFile string, allowNew bool, out io.Writer) error {
 		fmt.Fprintln(out, "No earlier board to compare with; accepted as new because of -allow-new.")
 		return nil
 	}
+	if a, err := os.Stat(oldFile); err == nil {
+		if b, err := os.Stat(path()); err == nil && os.SameFile(a, b) {
+			return errors.New("that is the same file as the ledger, so comparing them proves nothing")
+		}
+	}
 	cur, err := os.ReadFile(path())
 	if err != nil {
 		return err
