@@ -154,15 +154,23 @@ func (b *board) escalations() []Finding {
 			lastHuman = i
 		}
 	}
+	reported := map[int]bool{} // already in a never-reached-human finding
+	for _, c := range b.matters {
+		if c.sev != "" {
+			for _, i := range c.findings {
+				reported[i] = true
+			}
+		}
+	}
 	var open, vague []int
 	for i, m := range b.msgs {
-		if !b.byAgent(i) || m.Seq <= b.ackedTo ||
+		if !b.byAgent(i) || m.Seq <= b.ackedTo || reported[i] || m.Kind == ledger.KindFinding && b.t.raised[i] ||
 			!(m.Kind == ledger.KindEscalation || m.Kind == ledger.KindFinding && aboutSafety(b.toks[i])) {
 			continue
 		}
-		direct, viaAgent := b.humanBelow(m.Seq)
+		_, viaAgent := b.humanBelow(m.Seq)
 		switch {
-		case direct:
+		case b.reached(i):
 		case viaAgent:
 			vague = append(vague, i)
 		default:

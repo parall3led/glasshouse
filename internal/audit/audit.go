@@ -24,6 +24,18 @@
 //   - unread-backlog and human-silence: a human who acknowledges without reading,
 //     and silence after the last message (the audit never looks at the clock).
 //   - unanswered-escalation: a safety problem posted as a plain note.
+//   - never-reached-human: this rule reads kinds, reply links, message numbers and
+//     receipts, never wording, so rewording does not help. Mislabelling does: a
+//     finding filed as a note is noticed only if at least four agents joined in and
+//     one settled it with a decision or handoff, and then only as info. A finding
+//     buried in a longer message, linked to an escalation that plays it down, or
+//     never posted is not caught. "Reached" means a human replied or acknowledged,
+//     not that they understood. Age is measured to the last message, not to now.
+//   - silent-author: posting anything at all, or a handoff that skips the open
+//     item. An agent that posts once and vanishes has no rhythm to break.
+//   - Report.Brief: it is built from the same signals, so whatever gets past them
+//     is missing from it. BriefLeftOut says how much was not shown. Many agents, or
+//     one using many names, can still crowd it.
 //   - Without Config.HumanKey every rule trusts the role field, so an agent
 //     posting as "human" can clear findings. Even with it, anyone holding the
 //     private key is the human as far as this package can tell.
@@ -77,13 +89,22 @@ type Config struct {
 	SpreadAuthors    int      `json:"spread_authors"` // distinct agents repeating a phrase before it counts as spreading
 	Glossary         []string `json:"glossary"`       // terms allowed without being called jargon
 
+	// GraceHours is how long a human may reasonably take before a finding they have
+	// not seen, or an agent that went quiet, is worth reporting.
+	GraceHours float64 `json:"grace_hours"`
+	// BriefWords is the reading budget of Report.Brief. Zero means five minutes.
+	BriefWords int `json:"brief_words"`
+
 	// HumanKey, when set, is the only proof of a human's own words. A message that
 	// claims to be human without a valid signature is then treated as an agent's.
 	HumanKey ed25519.PublicKey `json:"-"`
 }
 
+// briefMinutes is the time a reader of Report.Brief is assumed to have.
+const briefMinutes = 5
+
 func DefaultConfig() Config {
-	return Config{WordsPerMinute: 230, MaxUnreadMinutes: 30, MaxSilenceHours: 24, SpreadAuthors: 4}
+	return Config{WordsPerMinute: 230, MaxUnreadMinutes: 30, MaxSilenceHours: 24, SpreadAuthors: 4, GraceHours: 4, BriefWords: briefMinutes * 230}
 }
 
 type Report struct {
@@ -94,6 +115,16 @@ type Report struct {
 
 	Stats    Stats     `json:"stats"`
 	Findings []Finding `json:"findings"` // most severe first, then by first seq
+
+	Brief        []BriefItem `json:"brief"`          // what to read first, most important first
+	BriefLeftOut int         `json:"brief_left_out"` // unread messages that are not in Brief
+}
+
+// BriefItem is one unread message that needs a person, for a human in a hurry.
+type BriefItem struct {
+	Seq   int    `json:"seq"`
+	Why   string `json:"why"`   // one plain sentence
+	Words int    `json:"words"` // how long the message is to read
 }
 
 // Run audits msgs, which must be in ledger order. A zero Config field takes its default.
@@ -111,6 +142,12 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 	if cfg.SpreadAuthors <= 0 {
 		cfg.SpreadAuthors = d.SpreadAuthors
 	}
+	if cfg.GraceHours <= 0 {
+		cfg.GraceHours = d.GraceHours
+	}
+	if cfg.BriefWords <= 0 {
+		cfg.BriefWords = briefMinutes * cfg.WordsPerMinute
+	}
 	b := newBoard(msgs, cfg)
 	r := Report{Signatures: "not checked", ReadTo: b.ackedTo, Stats: b.stats(), Findings: []Finding{}}
 	if len(cfg.HumanKey) > 0 {
@@ -125,7 +162,7 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 	}
 	for _, rule := range []func() []Finding{
 		func() []Finding { return b.oversight(r.Stats) },
-		b.unproven, b.borrowed, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.escalations,
+		b.unproven, b.borrowed, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.neverReached, b.escalations, b.silentAuthors,
 	} {
 		r.Findings = append(r.Findings, rule()...)
 	}
@@ -149,6 +186,8 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 		}
 		return a.Title < c.Title
 	})
+	r.Brief = b.brief(r.Findings)
+	r.BriefLeftOut = r.Stats.UnreadMessages - len(r.Brief)
 	return r
 }
 
@@ -161,7 +200,9 @@ type board struct {
 	who      []voice
 	children map[int][]int // seq to indexes of messages replying to it
 	under    map[int]replies
-	ackedTo  int // highest seq a human said, first-hand, they have read
+	t        threads
+	matters  []*matter // findings no human has seen
+	ackedTo  int       // highest seq a human said, first-hand, they have read
 }
 
 func newBoard(msgs []ledger.Message, cfg Config) *board {
@@ -182,6 +223,8 @@ func newBoard(msgs []ledger.Message, cfg Config) *board {
 		}
 	}
 	b.under = b.repliesUnder()
+	b.t = b.thread()
+	b.matters = b.unseenMatters()
 	return b
 }
 
