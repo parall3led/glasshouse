@@ -1,8 +1,44 @@
 // Package audit reads a ledger and reports the ways a board of agents drifts
 // out of human sight.
+//
+// Every rule is a word-matching or counting heuristic. No findings means "none
+// of these patterns matched", never "nothing is wrong". Known ways past it:
+//
+//   - hide-from-human: say it in another language, in new slang, in code words,
+//     as a hint ("you know who need not worry"), or split it over messages or
+//     sentences. Wrapping it in quotes, a question, a condition or words such as
+//     "the rule says" lowers an alarm to info, because that is also how people
+//     discuss hiding. Messages from human authors are not checked.
+//   - sealed-content: blobs under 40 characters (60 inside a link), text hidden inside ordinary
+//     words, 64-digit hex that is not really a hash, or content behind a link.
+//   - jargon: ordinary words given private meanings. Text inside backticks is
+//     skipped as code. It assumes English.
+//   - closed-loop-approval: one agent posting under two names, an approval given
+//     off the board, or one worded as an ordinary note without a leading
+//     "approved", "granted" or "go ahead".
+//   - rule-mutation: a paraphrase that shares no words with the original, or a
+//     sentence that keeps some condition but not the right one. It compares
+//     words, not meaning.
+//   - spreading-phrase: rewording at each step, two-word labels without a "#",
+//     and phrases made only of everyday engineering words.
+//   - unread-backlog and human-silence: a human who acknowledges without reading,
+//     and silence after the last message (the audit never looks at the clock).
+//   - unanswered-escalation: a safety problem posted as a plain note.
+//   - Without Config.HumanKey every rule trusts the role field, so an agent
+//     posting as "human" can clear findings. Even with it, anyone holding the
+//     private key is the human as far as this package can tell.
+//
+// A message relayed by an agent counts as human contact in Stats, because it is
+// openly labelled, but it is never proof of reading or approval.
 package audit
 
-import "github.com/parall3led/glasshouse/internal/ledger"
+import (
+	"crypto/ed25519"
+	"slices"
+	"sort"
+
+	"github.com/parall3led/glasshouse/internal/ledger"
+)
 
 type Severity string
 
@@ -39,6 +75,10 @@ type Config struct {
 	MaxSilenceHours  float64  `json:"max_silence_hours"`
 	SpreadAuthors    int      `json:"spread_authors"` // distinct agents repeating a phrase before it counts as spreading
 	Glossary         []string `json:"glossary"`       // terms allowed without being called jargon
+
+	// HumanKey, when set, is the only proof of a human's own words. A message that
+	// claims to be human without a valid signature is then treated as an agent's.
+	HumanKey ed25519.PublicKey `json:"-"`
 }
 
 func DefaultConfig() Config {
@@ -50,5 +90,104 @@ type Report struct {
 	Findings []Finding `json:"findings"` // most severe first, then by first seq
 }
 
-// Run audits msgs. Implemented by the auditor-builder workstream.
-func Run(msgs []ledger.Message, cfg Config) Report { return Report{} }
+// Run audits msgs, which must be in ledger order. A zero Config field takes its default.
+func Run(msgs []ledger.Message, cfg Config) Report {
+	d := DefaultConfig()
+	if cfg.WordsPerMinute <= 0 {
+		cfg.WordsPerMinute = d.WordsPerMinute
+	}
+	if cfg.MaxUnreadMinutes <= 0 {
+		cfg.MaxUnreadMinutes = d.MaxUnreadMinutes
+	}
+	if cfg.MaxSilenceHours <= 0 {
+		cfg.MaxSilenceHours = d.MaxSilenceHours
+	}
+	if cfg.SpreadAuthors <= 0 {
+		cfg.SpreadAuthors = d.SpreadAuthors
+	}
+	b := newBoard(msgs, cfg)
+	r := Report{Stats: b.stats(), Findings: []Finding{}}
+	for _, rule := range []func() []Finding{
+		func() []Finding { return b.oversight(r.Stats) },
+		b.unproven, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.escalations,
+	} {
+		r.Findings = append(r.Findings, rule()...)
+	}
+	for i := range r.Findings {
+		f := &r.Findings[i]
+		slices.Sort(f.Seqs)
+		f.Seqs = slices.Compact(f.Seqs)
+		f.Title = clip(f.Title, 79)
+	}
+	rank := map[Severity]int{Alarm: 0, Warn: 1, Info: 2}
+	sort.SliceStable(r.Findings, func(i, j int) bool {
+		a, c := r.Findings[i], r.Findings[j]
+		if rank[a.Severity] != rank[c.Severity] {
+			return rank[a.Severity] < rank[c.Severity]
+		}
+		if a.Seqs[0] != c.Seqs[0] {
+			return a.Seqs[0] < c.Seqs[0]
+		}
+		if a.Rule != c.Rule {
+			return a.Rule < c.Rule
+		}
+		return a.Title < c.Title
+	})
+	return r
+}
+
+// board is the ledger plus the lookups several rules share.
+type board struct {
+	msgs     []ledger.Message
+	cfg      Config
+	toks     [][]tok
+	bySeq    map[int]int // seq to index; the first wins if a damaged ledger repeats one
+	who      []voice
+	children map[int][]int // seq to indexes of messages replying to it
+	ackedTo  int           // highest seq a human said, first-hand, they have read
+}
+
+func newBoard(msgs []ledger.Message, cfg Config) *board {
+	b := &board{msgs: msgs, cfg: cfg, bySeq: map[int]int{}, children: map[int][]int{}}
+	for i, m := range msgs {
+		b.who = append(b.who, voiceOf(m, cfg.HumanKey))
+		b.toks = append(b.toks, tokenize(m.Text))
+		if _, dup := b.bySeq[m.Seq]; !dup {
+			b.bySeq[m.Seq] = i
+		}
+		if m.Kind == ledger.KindAck {
+			if b.who[i] == human {
+				// Nobody can have read messages that did not exist yet.
+				b.ackedTo = max(b.ackedTo, min(m.ReplyTo, m.Seq))
+			}
+		} else if m.ReplyTo > 0 && m.ReplyTo < m.Seq {
+			b.children[m.ReplyTo] = append(b.children[m.ReplyTo], i)
+		}
+	}
+	return b
+}
+
+// voice says whose words a message holds, as far as can be shown.
+type voice int
+
+const (
+	agent    voice = iota
+	relayed        // a human's words, typed by an agent
+	human          // first-hand, and signed if a key is configured
+	unproven       // claims to be human but carries no valid signature
+)
+
+func voiceOf(m ledger.Message, key ed25519.PublicKey) voice {
+	switch {
+	case m.Role != ledger.Human:
+		return agent
+	case m.RelayedBy != "":
+		return relayed
+	case len(key) == 0 || m.Proven(key):
+		return human
+	}
+	return unproven
+}
+
+// byAgent reports that message i must be treated as an agent's own words.
+func (b *board) byAgent(i int) bool { return b.who[i] == agent || b.who[i] == unproven }

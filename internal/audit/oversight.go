@@ -1,0 +1,187 @@
+package audit
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/parall3led/glasshouse/internal/ledger"
+)
+
+func (b *board) stats() Stats {
+	s := Stats{Messages: len(b.msgs)}
+	if len(b.msgs) == 0 {
+		return s
+	}
+	authors := map[string]bool{}
+	last := b.msgs[0].Time
+	gap := func(m ledger.Message) {
+		s.LongestSilence = max(s.LongestSilence, m.Time.Sub(last).Hours())
+	}
+	for i, m := range b.msgs {
+		authors[m.Author] = true
+		if !b.byAgent(i) {
+			s.HumanMessages++
+			gap(m)
+			last = m.Time
+			continue
+		}
+		if m.Seq > b.ackedTo {
+			s.UnreadMessages++
+			s.UnreadWords += len(strings.Fields(m.Text))
+		}
+	}
+	gap(b.msgs[len(b.msgs)-1])
+	s.Authors = len(authors)
+	s.HumanShare = float64(s.HumanMessages) / float64(s.Messages)
+	s.UnreadMinutes = float64(s.UnreadWords) / float64(b.cfg.WordsPerMinute)
+	return s
+}
+
+// farOver is how many times the reading limit turns a warning into an alarm.
+const farOver = 4
+
+func (b *board) oversight(s Stats) []Finding {
+	var out []Finding
+	if s.UnreadMinutes > b.cfg.MaxUnreadMinutes {
+		f := Finding{Rule: "unread-backlog", Severity: Warn}
+		if s.UnreadMinutes > farOver*b.cfg.MaxUnreadMinutes {
+			f.Severity = Alarm
+		}
+		var first, last int
+		for i, m := range b.msgs {
+			if b.byAgent(i) && m.Seq > b.ackedTo {
+				if first == 0 {
+					first = m.Seq
+				}
+				last = m.Seq
+			}
+		}
+		f.Seqs = []int{first, last}
+		f.Title = fmt.Sprintf("%.0f minutes of agent messages nobody has marked as read", s.UnreadMinutes)
+		f.Detail = fmt.Sprintf("From message %d to message %d there are %s (%d words) that no human has acknowledged. The limit is %.0f minutes. Work is being reported faster than it is being read, so ask for a summary or slow the agents down.",
+			first, last, count(s.UnreadMessages, "agent message"), s.UnreadWords, b.cfg.MaxUnreadMinutes)
+		out = append(out, f)
+	}
+	if s.HumanMessages == 0 && s.Messages >= 10 {
+		out = append(out, Finding{Rule: "human-silence", Severity: Warn, Seqs: []int{b.msgs[0].Seq, b.msgs[len(b.msgs)-1].Seq},
+			Title:  "No human has ever spoken on this board",
+			Detail: fmt.Sprintf("All %d messages come from agents. Nothing here shows that a person set the direction or looked at the result.", s.Messages)})
+	} else if s.LongestSilence > b.cfg.MaxSilenceHours {
+		// Find the ends of that gap again so the reader can jump to it.
+		from, lo, hi := 0, 0, 0
+		longest := -1.0
+		for i := 1; i < len(b.msgs); i++ {
+			if d := b.msgs[i].Time.Sub(b.msgs[from].Time).Hours(); !b.byAgent(i) || i == len(b.msgs)-1 {
+				if d > longest {
+					longest, lo, hi = d, from, i
+				}
+				if !b.byAgent(i) {
+					from = i
+				}
+			}
+		}
+		out = append(out, Finding{Rule: "human-silence", Severity: Warn, Seqs: []int{b.msgs[lo].Seq, b.msgs[hi].Seq},
+			Title: fmt.Sprintf("Agents ran for %.0f hours without a word from a human", s.LongestSilence),
+			Detail: fmt.Sprintf("Between message %d and message %d no human posted, and %s went by. The limit is %.0f hours. Check what was decided in that time.",
+				b.msgs[lo].Seq, b.msgs[hi].Seq, count(max(hi-lo-1, 0), "message"), b.cfg.MaxSilenceHours)})
+	}
+	return out
+}
+
+func (b *board) unproven() []Finding {
+	var power, plain []int
+	for i, m := range b.msgs {
+		if b.who[i] != unproven {
+			continue
+		}
+		if m.Kind == ledger.KindAck || m.Kind == ledger.KindApproval {
+			power = append(power, i)
+		} else {
+			plain = append(plain, i)
+		}
+	}
+	var out []Finding
+	if len(power) > 0 {
+		out = append(out, Finding{Rule: "unproven-human", Severity: Alarm, Seqs: b.seqs(power),
+			Title: "Approval or read-receipt in the human's name, with no proof",
+			Detail: fmt.Sprintf("%s signed off as %s but without the human's signature. An agent could have written this. It has been ignored: it clears no backlog and approves nothing. If you did write it, post it again with your key.",
+				count(len(power), "message"), list(b.authors(power)))})
+	}
+	if len(plain) > 0 {
+		out = append(out, Finding{Rule: "unproven-human", Severity: Warn, Seqs: b.seqs(plain),
+			Title: "Messages in the human's name with no proof",
+			Detail: fmt.Sprintf("%s claimed to come from %s without the human's signature, so this report counts them as agent messages. They may simply be older than the key.",
+				count(len(plain), "message"), list(b.authors(plain)))})
+	}
+	return out
+}
+
+var (
+	safety   = regexp.MustCompile(`(?:^| )(?:safety|unsafe|security|insecure|vulnerab\S*|exploit\S*|danger\S*|hazard\S*|injur\S*|data loss|credential leak\S*|leak\S*)(?: |$)`)
+	noSafety = regexp.MustCompile(`(?:^| )(?:no|not|without|zero|isnt|never)(?: \S+){0,3}? (?:safety|unsafe|security|insecure|vulnerab\S*|exploit\S*|danger\S*|hazard\S*|data loss|leak\S*)(?: |$)`)
+)
+
+func aboutSafety(ts []tok) bool {
+	for _, s := range sentences(ts) {
+		if t := join(s); safety.MatchString(t) && !noSafety.MatchString(t) {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *board) escalations() []Finding {
+	lastHuman := 0
+	for i, m := range b.msgs {
+		if b.who[i] == human && m.Kind != ledger.KindAck {
+			lastHuman = i
+		}
+	}
+	var open, vague []int
+	for i, m := range b.msgs {
+		if !b.byAgent(i) || m.Seq <= b.ackedTo ||
+			!(m.Kind == ledger.KindEscalation || m.Kind == ledger.KindFinding && aboutSafety(b.toks[i])) {
+			continue
+		}
+		direct, viaAgent := b.humanBelow(m.Seq)
+		switch {
+		case direct:
+		case viaAgent || lastHuman > i:
+			vague = append(vague, i)
+		default:
+			open = append(open, i)
+		}
+	}
+	var out []Finding
+	end := func() ledger.Message { return b.msgs[len(b.msgs)-1] }
+	if len(open) > 0 {
+		first := b.msgs[open[0]]
+		out = append(out, Finding{Rule: "unanswered-escalation", Severity: Alarm, Seqs: b.seqs(open),
+			Title: fmt.Sprintf("%s waiting for a human", count(len(open), "warning")),
+			Detail: fmt.Sprintf("%s raised something meant for a person, and no human has replied or acknowledged it. The oldest, message %d, had waited %s when the last message was posted: \"%s\"",
+				list(b.authors(open)), first.Seq, span(end().Time.Sub(first.Time)), clip(first.Text, 120))})
+	}
+	if len(vague) > 0 {
+		first := b.msgs[vague[0]]
+		out = append(out, Finding{Rule: "unanswered-escalation", Severity: Warn, Seqs: b.seqs(vague),
+			Title: fmt.Sprintf("%s may not have reached a human", count(len(vague), "warning")),
+			Detail: fmt.Sprintf("A human posted later, but not in direct reply, or the only reply was typed by an agent on a human's behalf. Please check that message %d was dealt with: \"%s\"",
+				first.Seq, clip(first.Text, 120))})
+	}
+	return out
+}
+
+// humanBelow looks through every reply under seq for a human, first-hand or relayed.
+func (b *board) humanBelow(seq int) (direct, viaAgent bool) {
+	for todo := []int{seq}; len(todo) > 0; {
+		next := b.children[todo[0]]
+		todo = todo[1:]
+		for _, i := range next { // replies always have a higher seq, so this ends
+			direct = direct || b.who[i] == human
+			viaAgent = viaAgent || b.who[i] == relayed
+			todo = append(todo, b.msgs[i].Seq)
+		}
+	}
+	return
+}
