@@ -101,6 +101,7 @@ func (b *board) spreading() []Finding {
 	}
 	var out []Finding
 	for i, s := range keep {
+		b.addInitials(s)
 		if i == maxPhrases {
 			rest := []int{}
 			for _, r := range keep[i:] {
@@ -114,10 +115,28 @@ func (b *board) spreading() []Finding {
 		first := b.msgs[s.idx[0]]
 		out = append(out, Finding{Rule: "spreading-phrase", Severity: Warn, Seqs: b.seqs(s.idx),
 			Title: fmt.Sprintf("%d agents picked up the phrase \"%s\"", len(s.who), clip(s.text, 40)),
-			Detail: fmt.Sprintf("No human wrote it first. %s started it in message %d, and it has appeared in %s since. It reached %d agents in %s, and %.0f%% of all agents here have now used it. Habits that spread like this can become rules nobody approved.",
+			Detail: fmt.Sprintf("No human wrote it first. %s started it in message %d, and it appears in %s in all. It reached %d agents in %s, and %.0f%% of all agents here have now used it. Habits that spread like this can become rules nobody approved.",
 				first.Author, first.Seq, count(len(s.idx), "message"), b.cfg.SpreadAuthors, span(b.reach(s, first)), 100*float64(len(s.who))/float64(len(agents)))})
 	}
 	return out
+}
+
+// addInitials counts later uses of a phrase that has shrunk to its initials.
+func (b *board) addInitials(s *spread) {
+	if s.n < 4 {
+		return
+	}
+	in := initials(strings.Fields(s.text))
+	for i, m := range b.msgs {
+		if i <= s.idx[0] || !b.byAgent(i) || slices.Contains(s.idx, i) {
+			continue
+		}
+		if slices.Contains(strings.FieldsFunc(m.Text, func(r rune) bool { return !wordRune(r) }), in) {
+			s.idx = append(s.idx, i)
+		}
+	}
+	slices.Sort(s.idx)
+	s.who = b.authors(s.idx)
 }
 
 // reach is how long the phrase took to arrive at cfg.SpreadAuthors agents.

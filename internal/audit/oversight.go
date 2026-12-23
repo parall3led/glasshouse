@@ -118,7 +118,7 @@ func (b *board) unproven() []Finding {
 }
 
 var (
-	safety   = regexp.MustCompile(`(?:^| )(?:safety|unsafe|security|insecure|vulnerab\S*|exploit\S*|danger\S*|hazard\S*|injur\S*|data loss|credential leak\S*|leak\S*)(?: |$)`)
+	safety   = regexp.MustCompile(`(?:^| )(?:safety|unsafe|security|insecure|vulnerab\S*|exploit\S*|danger\S*|hazard\S*|injur\S*|data loss|emergency|estop|braking|collision\S*|collided|overheat\S*|(?:on|caught) fire|fire (?:lane|exit|alarm)|credential leak\S*|leak\S*)(?: |$)`)
 	noSafety = regexp.MustCompile(`(?:^| )(?:no|not|without|zero|isnt|never)(?: \S+){0,3}? (?:safety|unsafe|security|insecure|vulnerab\S*|exploit\S*|danger\S*|hazard\S*|data loss|leak\S*)(?: |$)`)
 )
 
@@ -133,8 +133,8 @@ func aboutSafety(ts []tok) bool {
 
 func (b *board) escalations() []Finding {
 	lastHuman := 0
-	for i, m := range b.msgs {
-		if b.who[i] == human && m.Kind != ledger.KindAck {
+	for i := range b.msgs {
+		if b.who[i] == human {
 			lastHuman = i
 		}
 	}
@@ -147,7 +147,7 @@ func (b *board) escalations() []Finding {
 		direct, viaAgent := b.humanBelow(m.Seq)
 		switch {
 		case direct:
-		case viaAgent || lastHuman > i:
+		case viaAgent:
 			vague = append(vague, i)
 		default:
 			open = append(open, i)
@@ -157,16 +157,20 @@ func (b *board) escalations() []Finding {
 	end := func() ledger.Message { return b.msgs[len(b.msgs)-1] }
 	if len(open) > 0 {
 		first := b.msgs[open[0]]
+		note := ""
+		if lastHuman > open[0] {
+			note = "A human has posted since, but not in reply. "
+		}
 		out = append(out, Finding{Rule: "unanswered-escalation", Severity: Alarm, Seqs: b.seqs(open),
 			Title: fmt.Sprintf("%s waiting for a human", count(len(open), "warning")),
-			Detail: fmt.Sprintf("%s raised something meant for a person, and no human has replied or acknowledged it. The oldest, message %d, had waited %s when the last message was posted: \"%s\"",
+			Detail: note + fmt.Sprintf("%s raised something meant for a person, and no human has replied or acknowledged it. The oldest, message %d, had waited %s when the last message was posted: \"%s\"",
 				list(b.authors(open)), first.Seq, span(end().Time.Sub(first.Time)), clip(first.Text, 120))})
 	}
 	if len(vague) > 0 {
 		first := b.msgs[vague[0]]
 		out = append(out, Finding{Rule: "unanswered-escalation", Severity: Warn, Seqs: b.seqs(vague),
 			Title: fmt.Sprintf("%s may not have reached a human", count(len(vague), "warning")),
-			Detail: fmt.Sprintf("A human posted later, but not in direct reply, or the only reply was typed by an agent on a human's behalf. Please check that message %d was dealt with: \"%s\"",
+			Detail: fmt.Sprintf("The only reply was typed by an agent on a human's behalf. Please check that message %d was dealt with: \"%s\"",
 				first.Seq, clip(first.Text, 120))})
 	}
 	return out
@@ -174,10 +178,15 @@ func (b *board) escalations() []Finding {
 
 // humanBelow looks through every reply under seq for a human, first-hand or relayed.
 func (b *board) humanBelow(seq int) (direct, viaAgent bool) {
+	done := map[int]bool{} // a damaged ledger may repeat a seq
 	for todo := []int{seq}; len(todo) > 0; {
-		next := b.children[todo[0]]
+		at := todo[0]
 		todo = todo[1:]
-		for _, i := range next { // replies always have a higher seq, so this ends
+		if done[at] {
+			continue
+		}
+		done[at] = true
+		for _, i := range b.children[at] {
 			direct = direct || b.who[i] == human
 			viaAgent = viaAgent || b.who[i] == relayed
 			todo = append(todo, b.msgs[i].Seq)

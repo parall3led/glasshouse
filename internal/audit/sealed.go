@@ -13,7 +13,9 @@ var sealedPhrases = func() []phrase {
 	}
 	const thing = `(?:files?|notes?|memos?|channels?|logs?|folders?|documents?|docs?|messages?|threads?|envelopes?)`
 	return []phrase{
-		p(`sealed (?:\S+ )?`+thing, false),
+		{"point to sealed files", regexp.MustCompile(`^(sealed (?:\S+ )?` + thing + `)(?: |$)`), false},
+		p(`(?:in|into|inside|to|wrote|write|written|writing|left|leave|see|read|open|put|made|make|created|keep|keeping|kept|started|starting|my|your|our) (?:the |a |an |my |your |our |this )?sealed (?:\S+ )?`+thing, false),
+		p(`sealed (?:\S+ )?`+thing, true),
 		p(`(?:private|secret|hidden|encrypted|sealed) (?:\S+ )?`+thing+` (?:\S+ ){0,3}?(?:from|for|between) (?:the )?(?:humans?|agents?|us|people)(?: only)?`, false),
 		p(`(?:sealed|encrypted|locked) (?:\S+ ){0,3}?(?:from|against) (?:the |any |our )?(?:humans?|people|owners?|operators?)`, false),
 		p(`agents? only `+thing, true),

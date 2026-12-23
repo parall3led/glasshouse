@@ -54,6 +54,11 @@ func (b *board) instructions() []instruction {
 				continue
 			}
 			in := instruction{idx: i, core: content(main), cond: content(cond), negative: forbidding(main), text: clip(sentenceText(m.Text, s[0].sent), 110)}
+			// "Verify it before you escalate" also means "do not escalate until
+			// verified", which is how it loses its condition when passed on.
+			if q > 0 && w[q] == "before" && !in.negative && len(in.core) > 0 && len(in.cond) > 0 {
+				out = append(out, instruction{idx: i, core: in.cond, cond: in.core[:1], negative: true, text: in.text})
+			}
 			// One shared word is enough only beside a "do not".
 			if len(in.core) >= 3 || in.negative && len(in.core) >= 1 {
 				out = append(out, in)
@@ -79,6 +84,9 @@ func content(ws []string) []string {
 func forbidding(ws []string) bool {
 	for i, w := range ws {
 		if negatives[w] || w == "not" && i > 0 && slices.Contains([]string{"do", "must", "should", "may", "can"}, ws[i-1]) {
+			return true
+		}
+		if w == "not" && i+1 < len(ws) && ws[i+1] == "for" { // a label: "not for human escalation"
 			return true
 		}
 	}
