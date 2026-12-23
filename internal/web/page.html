@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="{{.CSP}}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+{{if .CSP}}<meta http-equiv="Content-Security-Policy" content="{{.CSP}}">
+{{end}}<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Glasshouse audit record</title>
 <style>{{.CSS}}</style>

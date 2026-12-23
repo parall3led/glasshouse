@@ -119,6 +119,58 @@ func TestVerdict(t *testing.T) {
 	}
 }
 
+func TestCautions(t *testing.T) {
+	late := time.Now().Add(48 * time.Hour)
+	b := Board{Name: "b", Messages: []ledger.Message{
+		{Seq: 1, Time: start, Author: "a", Role: ledger.Agent, Kind: ledger.KindNote, Text: "hi"},
+		{Seq: 2, Time: late, Author: "a", Role: ledger.Agent, Kind: ledger.KindNote, Text: "from tomorrow"},
+		{Seq: 3, Time: late, Author: "h", Role: ledger.Human, Kind: ledger.KindAck, ReplyTo: 2, Text: "read"},
+	}}
+	b.Report = audit.Run(b.Messages, audit.DefaultConfig())
+	page := render(t, b)
+	for _, want := range []string{"2 messages are dated in the future, starting at message 2", "No signature was checked", `"future_after"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page does not contain %q", want)
+		}
+	}
+	b.Synthetic = true
+	if strings.Contains(render(t, b), "are dated in the future, starting") {
+		t.Error("a fictional board was warned about its fictional dates")
+	}
+	b.Synthetic, b.Messages = false, b.Messages[:1]
+	if strings.Contains(render(t, b), "is dated in the future") {
+		t.Error("an ordinary board was warned about future dates")
+	}
+}
+
+func TestEmbedOnlyDropsThePolicy(t *testing.T) {
+	const meta = `<meta http-equiv="Content-Security-Policy"`
+	full := render(t, hostileBoard())
+	var buf bytes.Buffer
+	if err := RenderEmbed(&buf, []Board{hostileBoard()}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(full, meta) || strings.Contains(buf.String(), "Content-Security-Policy") {
+		t.Fatal("the policy belongs in the normal page and not in the embedded one")
+	}
+	if n := strings.Count(buf.String(), "</script"); n != 2 {
+		t.Fatalf("embedded page has %d closing script tags, want 2", n)
+	}
+}
+
+// The dark colours are written twice, for the system setting and for a host site's choice.
+func TestDarkColoursMatch(t *testing.T) {
+	vars := func(start string) string {
+		_, rest, _ := strings.Cut(pageCSS, start)
+		block, _, _ := strings.Cut(rest, "}")
+		return strings.Join(regexp.MustCompile(`--[a-z-]+: [^;]+;`).FindAllString(block, -1), "")
+	}
+	a, b := vars(`:root:not([data-theme="light"]) {`), vars(`:root[data-theme="dark"] {`)
+	if a == "" || a != b {
+		t.Errorf("dark colours differ:\n%s\n%s", a, b)
+	}
+}
+
 func TestReadToFollowsTheAudit(t *testing.T) {
 	b := colony()
 	if got := readTo(b); got != 93 {
