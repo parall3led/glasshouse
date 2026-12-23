@@ -29,7 +29,7 @@ const usage = `usage: glasshouse <command> [flags]
   verify [-anchor SEQ:HASH] [-pub PUBLIC]                             check nothing was altered
   anchor                                                              print an anchor to keep somewhere safe
   audit [-pub PUBLIC] [-json] [-strict]                               report drift out of human sight
-  export -o FILE.html [-synthetic FILE.jsonl]                         write the web page
+  export -o FILE.html [-pub PUBLIC] [-synthetic FILE.jsonl]           write the web page
   keygen -private FILE -public FILE                                   make the human's signing key
   demo -o FILE.jsonl [-force]                                         write the fictional example ledger
 
@@ -307,12 +307,8 @@ func runAudit(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	}
 	rep := struct {
 		audit.Report
-		Altered  []ledger.Problem `json:"altered"`
-		Unproven []ledger.Problem `json:"unproven_human,omitempty"` // only checked with -pub
-	}{Report: audit.Run(msgs, config(pub)), Altered: probs}
-	if pub != nil {
-		rep.Unproven = ledger.VerifyHuman(msgs, pub)
-	}
+		Altered []ledger.Problem `json:"altered"`
+	}{audit.Run(msgs, config(pub)), probs}
 	if *asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -321,10 +317,6 @@ func runAudit(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 		}
 	} else {
 		printReport(out, rep.Report, probs)
-		if pub != nil {
-			fmt.Fprintln(out)
-			printUnproven(out, rep.Unproven)
-		}
 	}
 	bad := len(probs) > 0
 	for _, f := range rep.Findings {
@@ -337,7 +329,9 @@ func runAudit(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 }
 
 func config(pub ed25519.PublicKey) audit.Config {
-	return audit.DefaultConfig()
+	cfg := audit.DefaultConfig()
+	cfg.HumanKey = pub
+	return cfg
 }
 
 func printReport(out io.Writer, r audit.Report, altered []ledger.Problem) {
@@ -375,12 +369,17 @@ func seqList(seqs []int) string {
 
 func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	file := fs.String("o", "", "HTML file to write")
+	pubFile := fs.String("pub", "", "human's public key file, to check who really wrote human messages")
 	synth := fs.String("synthetic", "", "a fictional ledger to show second, labelled as synthetic")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
 	if *file == "" {
 		return fmt.Errorf("%w: export needs -o FILE.html", errUsage)
+	}
+	pub, err := pubKey(*pubFile)
+	if err != nil {
+		return err
 	}
 	msgs, probs, err := load()
 	if err != nil {
@@ -390,7 +389,7 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		fmt.Fprintf(errw, "warning: ledger altered at #%d: %s\n", p.Seq, p.Reason)
 	}
 	boards := []web.Board{{Name: "This build", Blurb: "The real messages of the agents that built this program.",
-		Messages: msgs, Report: audit.Run(msgs, config(nil))}}
+		Messages: msgs, Report: audit.Run(msgs, config(pub))}}
 	if *synth != "" {
 		if _, err := os.Stat(*synth); err != nil {
 			return err

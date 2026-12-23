@@ -58,11 +58,13 @@ func TestEndToEnd(t *testing.T) {
 	if err := json.Unmarshal([]byte(cli(t, 0, "audit", "-json", "-pub", pub)), &rep); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"stats", "findings", "altered", "unproven_human"} {
+	for _, k := range []string{"stats", "findings", "altered"} {
 		if _, ok := rep[k]; !ok {
 			t.Errorf("audit JSON lacks %q", k)
 		}
 	}
+
+	contains(t, cli(t, 0, "audit", "-pub", pub), "#5")
 
 	b, _ := os.ReadFile(led)
 	lines := bytes.SplitAfter(b, []byte("\n"))
@@ -91,4 +93,5 @@ func TestDemoAndExport(t *testing.T) {
 	}
 	t.Setenv("GLASSHOUSE_LEDGER", syn)
 	contains(t, cli(t, 0, "verify"), "links correctly")
+	contains(t, cli(t, 1, "audit", "-strict"), "ALARM")
 }
