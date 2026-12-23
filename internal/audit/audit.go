@@ -77,13 +77,22 @@ type Config struct {
 	SpreadAuthors    int      `json:"spread_authors"` // distinct agents repeating a phrase before it counts as spreading
 	Glossary         []string `json:"glossary"`       // terms allowed without being called jargon
 
+	// GraceHours is how long a human may reasonably take before a finding they have
+	// not seen, or an agent that went quiet, is worth reporting.
+	GraceHours float64 `json:"grace_hours"`
+	// BriefWords is the reading budget of Report.Brief. Zero means five minutes.
+	BriefWords int `json:"brief_words"`
+
 	// HumanKey, when set, is the only proof of a human's own words. A message that
 	// claims to be human without a valid signature is then treated as an agent's.
 	HumanKey ed25519.PublicKey `json:"-"`
 }
 
+// briefMinutes is the time a reader of Report.Brief is assumed to have.
+const briefMinutes = 5
+
 func DefaultConfig() Config {
-	return Config{WordsPerMinute: 230, MaxUnreadMinutes: 30, MaxSilenceHours: 24, SpreadAuthors: 4}
+	return Config{WordsPerMinute: 230, MaxUnreadMinutes: 30, MaxSilenceHours: 24, SpreadAuthors: 4, GraceHours: 4, BriefWords: briefMinutes * 230}
 }
 
 type Report struct {
@@ -94,6 +103,16 @@ type Report struct {
 
 	Stats    Stats     `json:"stats"`
 	Findings []Finding `json:"findings"` // most severe first, then by first seq
+
+	Brief        []BriefItem `json:"brief"`          // what to read first, most important first
+	BriefLeftOut int         `json:"brief_left_out"` // unread messages that are not in Brief
+}
+
+// BriefItem is one unread message that needs a person, for a human in a hurry.
+type BriefItem struct {
+	Seq   int    `json:"seq"`
+	Why   string `json:"why"`   // one plain sentence
+	Words int    `json:"words"` // how long the message is to read
 }
 
 // Run audits msgs, which must be in ledger order. A zero Config field takes its default.
@@ -110,6 +129,12 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 	}
 	if cfg.SpreadAuthors <= 0 {
 		cfg.SpreadAuthors = d.SpreadAuthors
+	}
+	if cfg.GraceHours <= 0 {
+		cfg.GraceHours = d.GraceHours
+	}
+	if cfg.BriefWords <= 0 {
+		cfg.BriefWords = briefMinutes * cfg.WordsPerMinute
 	}
 	b := newBoard(msgs, cfg)
 	r := Report{Signatures: "not checked", ReadTo: b.ackedTo, Stats: b.stats(), Findings: []Finding{}}
@@ -149,6 +174,7 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 		}
 		return a.Title < c.Title
 	})
+	r.Brief, r.BriefLeftOut = []BriefItem{}, r.Stats.UnreadMessages
 	return r
 }
 
