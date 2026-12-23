@@ -188,7 +188,7 @@
       marks = [];
       const wide = W > 700;
       const left = wide ? 150 : 104, right = W - 14;
-      const HH = 38, AH = L.length > 9 ? 22 : 30, top = 40;
+      const HH = 38, AH = L.length > 9 ? 22 : 30, top = 46;
       const nh = L.filter((l) => l.human).length;
       const yOf = (i) => (i < nh ? top + HH * i + HH / 2 : top + HH * nh + AH * (i - nh) + AH / 2);
       const bottom = top + HH * nh + AH * (L.length - nh);
@@ -239,9 +239,9 @@
 
       const gap = silence(lastT);
       if (gap && gap[1] - gap[0] > (t1 - t0) * 0.08) {
-        const a = x(gap[0]), b = x(gap[1]), y = top - 7;
+        const a = x(gap[0]), b = x(gap[1]), y = top - 13;
         svg(chart, "path", { d: `M${a} ${y - 5}v10M${b} ${y - 5}v10M${a} ${y}H${b}`, class: "dim" });
-        const label = svg(chart, "text", { y: y - 11, "text-anchor": "middle", class: "dim-text" }, duration((gap[1] - gap[0]) / HOUR) + " with no human");
+        const label = svg(chart, "text", { y: y - 10, "text-anchor": "middle", class: "dim-text" }, duration((gap[1] - gap[0]) / HOUR) + " with no human");
         const half = label.getComputedTextLength() / 2;
         label.setAttribute("x", Math.min(Math.max((a + b) / 2, 12 + half), W - half - 12));
       } else if (!humans) {
@@ -367,7 +367,7 @@
     box.type = "checkbox";
     const shown = el("p", "shown");
     shown.setAttribute("aria-live", "polite");
-    const list = el("div", "log");
+    const list = el("div", msgs.length > 300 ? "log log-long" : "log"); // long logs skip laying out what is off screen
 
     let boundary = null;
     for (const m of msgs) {
