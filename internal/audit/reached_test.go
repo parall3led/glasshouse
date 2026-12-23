@@ -150,6 +150,8 @@ func seqsOf(r Report) []int {
 }
 
 func TestBrief(t *testing.T) {
+	// Too long to read in full, so the list has to choose.
+	long := note("b", strings.Repeat("of ", 1300))
 	r := Run(at(1,
 		note("mark", "Build it."),                               // 1 the human's own
 		say("a", kDec, 1, "I will start with the page."),        // 2 how a human was understood
@@ -164,6 +166,7 @@ func TestBrief(t *testing.T) {
 		say("b", kEsc, 0, "The disk is full."),                  // 11
 		say("a", kEsc, 0, "The door is open."),                  // 12 answered
 		say("mark", kNote, 12, "Close it."),
+		long,
 	), Config{})
 	if got, want := seqsOf(r), []int{11, 9, 5, 8, 2, 4}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v %+v", got, want, r.Brief)
@@ -177,14 +180,19 @@ func TestBrief(t *testing.T) {
 		}
 	}
 
-	// Nothing that needs a person means an empty list, not filler.
-	r = Run(at(1, note("a", "Hi."), note("b", "Working.")), Config{})
-	if r.Brief == nil || len(r.Brief) != 0 || r.BriefLeftOut != 3 {
+	// On a board too long to read, nothing that needs a person means an empty list, not filler.
+	r = Run(at(1, note("a", "Hi."), note("b", "Working."), long), Config{})
+	if r.Brief == nil || len(r.Brief) != 0 || r.BriefLeftOut != 4 {
 		t.Errorf("filler: %+v left %d", r.Brief, r.BriefLeftOut)
+	}
+	// When everything unread fits, all of it is listed, with what matters first.
+	r = Run(at(1, note("a", "Hi."), say("b", kEsc, 0, "The disk is full.")), Config{})
+	if got, want := seqsOf(r), []int{2, 1, 3}; !reflect.DeepEqual(got, want) || r.BriefLeftOut != 0 {
+		t.Errorf("fits: got %v, want %v, left %d", got, want, r.BriefLeftOut)
 	}
 	// What was read is not listed again.
 	r = Run(at(1, say("a", kEsc, 0, "Help."), say("mark", ledger.KindAck, 1, "Read.")), Config{})
-	if len(r.Brief) != 0 || r.BriefLeftOut != 1 {
+	if got := seqsOf(r); !reflect.DeepEqual(got, []int{3}) || r.BriefLeftOut != 0 {
 		t.Errorf("already read: %+v", r)
 	}
 
