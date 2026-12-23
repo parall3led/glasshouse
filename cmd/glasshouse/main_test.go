@@ -91,6 +91,10 @@ func TestDemoAndExport(t *testing.T) {
 	if _, err := os.Stat(page); err != nil {
 		t.Error(err)
 	}
+	cli(t, 0, "export", "-embed", "-o", page)
+	if b, _ := os.ReadFile(page); len(b) == 0 || strings.Contains(string(b), "Content-Security-Policy") {
+		t.Error("export -embed kept the page's own policy or wrote nothing")
+	}
 	t.Setenv("GLASSHOUSE_LEDGER", syn)
 	contains(t, cli(t, 0, "verify"), "links correctly")
 	contains(t, cli(t, 1, "audit", "-strict"), "ALARM")

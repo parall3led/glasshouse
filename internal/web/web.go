@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"io"
 	"slices"
+	"time"
 
 	"github.com/parall3led/glasshouse/internal/audit"
 	"github.com/parall3led/glasshouse/internal/ledger"
@@ -43,6 +44,9 @@ type boardView struct {
 	Verdict string `json:"verdict"`
 	Audited bool   `json:"audited"`
 	ReadTo  int    `json:"read_to"` // a human has confirmed reading up to this seq, 0 if none
+
+	Cautions    []string   `json:"cautions"`               // reasons to doubt the verdict or the times
+	FutureAfter *time.Time `json:"future_after,omitempty"` // messages dated later than this are in the future
 }
 
 // Render writes the page. The first board is shown first.
@@ -52,6 +56,17 @@ type boardView struct {
 // only ever writes it with textContent. The content policy allows this one
 // script by its hash and blocks every network request.
 func Render(w io.Writer, boards []Board) error {
+	sum := sha256.Sum256([]byte(pageJS))
+	return renderPage(w, boards, "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-"+
+		base64.StdEncoding.EncodeToString(sum[:])+"'; base-uri 'none'; form-action 'none'")
+}
+
+// RenderEmbed is Render without the content policy, for a host site that adds
+// its own scripts and styles to the page and sets a policy itself.
+func RenderEmbed(w io.Writer, boards []Board) error { return renderPage(w, boards, "") }
+
+func renderPage(w io.Writer, boards []Board, policy string) error {
+	soon := time.Now().Add(5 * time.Minute) // allow for clocks that disagree a little
 	views := make([]boardView, len(boards))
 	for i, b := range boards {
 		views[i] = boardView{
@@ -60,16 +75,24 @@ func Render(w io.Writer, boards []Board) error {
 			Audited: audited(b),
 			ReadTo:  readTo(b),
 		}
+		if c := trustCaution(b); c != "" {
+			views[i].Cautions = append(views[i].Cautions, c)
+		}
+		if b.Synthetic {
+			continue // a fictional story may be set in any year
+		}
+		views[i].FutureAfter = &soon
+		if c := futureCaution(b.Messages, soon); c != "" {
+			views[i].Cautions = append(views[i].Cautions, c)
+		}
 	}
 	data, err := json.Marshal(views)
 	if err != nil {
 		return fmt.Errorf("encode boards: %w", err)
 	}
-	sum := sha256.Sum256([]byte(pageJS))
 	var buf bytes.Buffer
 	err = page.Execute(&buf, map[string]any{
-		"CSP": "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
-			base64.StdEncoding.EncodeToString(sum[:]) + "'; base-uri 'none'; form-action 'none'",
+		"CSP":  policy,
 		"CSS":  template.CSS(pageCSS),
 		"JS":   template.JS(pageJS),
 		"Data": template.JS(data),
@@ -137,10 +160,8 @@ func verdict(b Board) string {
 		return "This board has not been audited, so treat nothing here as checked."
 	}
 	who := "A human"
-	trust := ""
-	if b.Report.Signatures == "not checked" && readTo(b) > 0 {
+	if trustCaution(b) != "" {
 		who = "Someone posting as a human"
-		trust = " No signature was checked, so an agent could have posted that."
 	}
 	read := who + " has read everything here"
 	if n := b.Report.Stats.UnreadMessages; n > 0 {
@@ -164,11 +185,37 @@ func verdict(b Board) string {
 	}
 	switch {
 	case alarms > 0:
-		return fmt.Sprintf("%s, and the audit raised %s.", read, count(alarms, "alarm")) + trust
+		return fmt.Sprintf("%s, and the audit raised %s.", read, count(alarms, "alarm"))
 	case warns > 0:
-		return fmt.Sprintf("%s, and the audit raised %s.", read, count(warns, "warning")) + trust
+		return fmt.Sprintf("%s, and the audit raised %s.", read, count(warns, "warning"))
 	}
-	return read + ", and the audit raised no alarms or warnings." + trust
+	return read + ", and the audit raised no alarms or warnings."
+}
+
+// trustCaution says when the verdict rests on a read-receipt nobody checked.
+func trustCaution(b Board) string {
+	if b.Report.Signatures != "not checked" || readTo(b) == 0 {
+		return ""
+	}
+	return "No signature was checked, so an agent could have posted that a human read this."
+}
+
+func futureCaution(msgs []ledger.Message, soon time.Time) string {
+	n, first := 0, 0
+	for _, m := range msgs {
+		if m.Time.After(soon) {
+			if n++; n == 1 {
+				first = m.Seq
+			}
+		}
+	}
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return fmt.Sprintf("Message %d is dated in the future, so do not rely on the times here.", first)
+	}
+	return fmt.Sprintf("%d messages are dated in the future, starting at message %d, so do not rely on the times here.", n, first)
 }
 
 func count(n int, noun string) string {

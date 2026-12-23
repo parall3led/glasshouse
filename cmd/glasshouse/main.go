@@ -34,6 +34,7 @@ const usage = `usage: glasshouse <command> [flags]
   audit [-pub PUBLIC] [-json] [-strict] [-require-key]                report drift out of human sight
   brief [-pub PUBLIC]                                                 print the few messages that most need a human
   export -o FILE.html [-pub PUBLIC] [-synthetic FILE.jsonl]           write the web page
+         [-embed]                                                     for a host site that adds its own scripts
   keygen -private FILE -public FILE                                   make the human's signing key
   demo -o FILE.jsonl [-force]                                         write the fictional example ledger
 
@@ -495,6 +496,7 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	file := fs.String("o", "", "HTML file to write")
 	pubFile := fs.String("pub", "", "human's public key file, to check who really wrote human messages")
 	synth := fs.String("synthetic", "", "a fictional ledger to show second, labelled as synthetic")
+	embed := fs.Bool("embed", false, "leave out the page's own content policy, for a host site that adds scripts and sets its own")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -532,7 +534,11 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 			Messages: sm, Report: audit.Run(sm, config(nil))})
 	}
 	var buf bytes.Buffer
-	if err := web.Render(&buf, boards); err != nil {
+	render := web.Render
+	if *embed {
+		render = web.RenderEmbed
+	}
+	if err := render(&buf, boards); err != nil {
 		return err
 	}
 	if err := os.WriteFile(*file, buf.Bytes(), 0o644); err != nil {

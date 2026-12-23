@@ -61,6 +61,7 @@
   const day = (t) => t.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const validTime = (t) => !isNaN(t) && t.getFullYear() > 1970;
   const when = (t) => (validTime(t) ? day(t) + ", " + clock(t) : "no valid time");
+  const ahead = (m) => board.future_after && validTime(m.t) && m.t > new Date(board.future_after);
   const present = (m) => m.role === "human" && !m.unproven;
   const isHuman = (m) => m.role === "human";
 
@@ -91,24 +92,26 @@
     $("invented").hidden = !board.synthetic;
     $("back").hidden = true;
     main.replaceChildren(summary(findings));
-    if (board.altered && board.altered.length) main.append(altered(board.altered));
     if (msgs.length) {
+      if (board.audited) main.append(readingList());
+      if (board.altered && board.altered.length) main.append(altered(board.altered));
       main.append(timeline(), findingList(findings), log(findings));
       redraw();
-    }
+    } else if (board.altered && board.altered.length) main.append(altered(board.altered));
   }
 
   function altered(problems) {
     const ul = el("ul", "findings");
-    for (const p of problems.slice(0, 50)) ul.append(el("li", "", el("p", "sev sev-alarm", SEV.alarm[0]), put(el("h3"), `Message ${p.seq} in the file`), put(el("p", "detail"), p.reason)));
+    for (const p of problems.slice(0, 5)) ul.append(el("li", "", el("p", "sev sev-alarm", SEV.alarm[0]), put(el("h3"), `Message ${p.seq} in the file`), put(el("p", "detail"), p.reason)));
     const sec = el("section", "", el("h2", "", "This record was altered"), ul);
-    if (problems.length > 50) sec.append(el("p", "empty", `And ${num(problems.length - 50)} more. Run the verify command to list them all.`));
+    if (problems.length > 5) sec.append(el("p", "empty", `And ${num(problems.length - 5)} more. Run the verify command to list them all.`));
     return sec;
   }
 
   function summary(findings) {
     const s = board.report.stats, box = el("div", "summary");
     const left = el("div", "", put(el("h1", "verdict"), board.verdict));
+    for (const c of board.cautions || []) left.append(el("p", "caution", c));
     if (board.blurb) left.append(put(el("p", "blurb"), board.blurb));
     box.append(left);
     if (!msgs.length || !board.audited) return box;
@@ -117,17 +120,57 @@
     const flagged = Object.keys(by).filter((k) => by[k]).map((k) => plural(by[k], SEV[k][0].toLowerCase()));
     const pct = s.human_share * 100;
     const rows = [
-      ["Written by a human", num(s.human_messages) + " of " + num(s.messages), (pct && pct < 1 ? "Under 1" : Math.round(pct)) + "% of messages"],
-      ["Waiting to be read", s.unread_words ? duration(Math.max(1, s.unread_minutes) / 60) : "Nothing", s.unread_words ? num(s.unread_words) + " words of agent messages" : ""],
-      ["Longest time with no human", s.human_messages ? duration(s.longest_silence_h) : "The whole time", ""],
-      ["Raised by the audit", flagged[0] || "Nothing", flagged.slice(1).join(", ")],
+      [(pct && pct < 1 ? "Under 1" : Math.round(pct)) + "%", `written by a human, ${num(s.human_messages)} of ${num(s.messages)}`],
+      [s.unread_words ? duration(Math.max(1, s.unread_minutes) / 60) : "Nothing", s.unread_words ? `waiting to be read, ${num(s.unread_words)} words` : "waiting to be read"],
+      [s.human_messages ? duration(s.longest_silence_h) : "All of it", s.human_messages ? "longest time with no human" : "passed with no human"],
+      [flagged[0] || "Nothing", flagged.length > 1 ? "raised, plus " + flagged.slice(1).join(" and ") : "raised by the audit"],
     ];
     const dl = el("dl", "readings");
-    for (const [k, v, sub] of rows) {
-      dl.append(el("div", "", el("dt", "", k), el("dd", "", el("b", "", v), sub ? el("span", "", sub) : null)));
-    }
+    for (const [v, k] of rows) dl.append(el("div", "", el("dt", "", k), el("dd", "", v)));
     box.append(dl);
     return box;
+  }
+
+  // ---- reading list ----
+
+  function readingList() {
+    const r = board.report, s = r.stats, brief = r.brief || [];
+    const sec = el("section", "reading", el("h2", "", "Read these first"));
+    if (!brief.length) {
+      sec.append(el("p", "", !s.unread_messages ? "No agent messages are waiting to be read."
+        : r.brief ? `The audit picked nothing out, but ${plural(s.unread_messages, "message")} ${s.unread_messages === 1 ? "is" : "are"} still unread. It knows only certain patterns, so this does not mean nothing needs you.`
+        : `There is no reading list for this board. ${plural(s.unread_messages, "message")} ${s.unread_messages === 1 ? "is" : "are"} unread.`));
+      return sec;
+    }
+    const words = brief.reduce((n, b) => n + b.words, 0);
+    const wpm = s.unread_minutes > 0 ? s.unread_words / s.unread_minutes : 230;
+    const left = r.brief_left_out;
+    sec.append(el("p", "", `${plural(brief.length, "message")}, about ${duration(Math.max(1, words / wpm) / 60)}. `,
+      el("strong", "", left > 0 ? `${left === 1 ? "1 other unread message is" : num(left) + " other unread messages are"} not on this list.` : "Every unread message is on this list.")));
+    const ol = el("ol", "brief");
+    for (const b of brief) {
+      const m = bySeq.get(b.seq), li = el("li");
+      const why = put(el("span", "why"), b.why);
+      ol.append(li);
+      if (!m) {
+        li.append(why, el("p", "by", `Message ${b.seq} is not on this board.`));
+        continue;
+      }
+      const text = put(el("p", "body"), m.text);
+      text.dir = "auto";
+      li.append(el("details", "", el("summary", "", why, put(el("span", "by"), `${m.author}, message ${b.seq}, ${plural(b.words, "word")}`)),
+        el("div", "open", text, link(b.seq, null, "Back to reading list", "Show it among the other messages"))));
+    }
+    const all = el("button", "linkish", "Open all");
+    all.type = "button";
+    all.addEventListener("click", () => {
+      const open = all.textContent === "Open all";
+      ol.querySelectorAll("details").forEach((d) => { d.open = open; });
+      all.textContent = open ? "Close all" : "Open all";
+    });
+    sec.firstChild.replaceWith(el("div", "row", sec.firstChild.cloneNode(true), all));
+    sec.append(ol);
+    return sec;
   }
 
   // ---- timeline ----
@@ -324,6 +367,7 @@
     for (const k of ["alarm", "warn", "info"]) if (msgs.some((m) => m.sev === k)) entry(SEV[k][0], (s) => svg(s, "path", { d: "M9 2l5.5 7l-5.5 7l-5.5 -7z", class: "m-" + k }));
     if (unread.length) entry("Not read by a human", (s) => svg(s, "path", { d: "M-2 8L8 -2M-2 16L16 -2M2 20L20 2M10 20L20 10", class: "hatch" }));
 
+    if (msgs.some(ahead)) sec.append(el("p", "caution", "Some messages are dated in the future. That stretches this timeline and can make a silence look longer or shorter than it was."));
     sec.append(el("div", "sheet", chart, read), key);
     return sec;
   }
@@ -422,6 +466,7 @@
     art.tabIndex = -1;
     art.setAttribute("aria-label", `Message ${m.seq} from ${plain(m.author)}`);
     const head = el("header", "", put(el("span", "who"), m.author), put(el("span", "meta"), (human ? "human " : "") + m.kind), el("span", "meta", "#" + m.seq), el("time", "meta", when(m.t)));
+    if (ahead(m)) head.append(el("span", "meta sev-warn", "dated in the future"));
     if (m.relayed_by) head.append(put(el("span", "relay"), "relayed by " + m.relayed_by + ", not signed by " + (human ? "the human" : "the author")));
     else if (human) head.append(el("span", "relay", m.hollow ? "not proven to be from the human" : m.sig ? "signature attached, not checked by this page" : "not signed, so an agent could have posted it"));
     art.append(head);
