@@ -53,7 +53,8 @@ func brief(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		return err
 	}
 	cfg := config(pub)
-	items, ok, err := readingList(audit.Run(msgs, cfg))
+	rep := audit.Run(msgs, cfg)
+	items, ok, err := readingList(rep)
 	if err != nil {
 		return err
 	}
@@ -61,11 +62,26 @@ func brief(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		return errors.New("the audit in this build does not make a reading list yet; use read or audit")
 	}
 	printBrief(out, msgs, items, cfg.WordsPerMinute)
+	printLeftOut(out, rep)
 	if len(probs) > 0 {
 		warnAltered(errw, probs)
 		return errFailed
 	}
 	return nil
+}
+
+// printLeftOut says how much the list does not cover. The list can miss the one
+// message that matters, so the human should know when reading it all is cheap.
+func printLeftOut(out io.Writer, r audit.Report) {
+	if r.BriefLeftOut == 0 {
+		return
+	}
+	verb := "are"
+	if r.BriefLeftOut == 1 {
+		verb = "is"
+	}
+	fmt.Fprintf(out, "\n%s %s not on this list, which can miss something important. Reading everything unread takes about %s: glasshouse read -since %d\n",
+		plural(r.BriefLeftOut, "other unread message"), verb, plural(max(int(r.Stats.UnreadMinutes+0.5), 1), "minute"), r.ReadTo)
 }
 
 func printBrief(out io.Writer, msgs []ledger.Message, items []briefItem, wpm int) {

@@ -127,6 +127,18 @@ func TestCheckBoardScript(t *testing.T) {
 		b.commit()
 		b.check(false, "line 1 was changed", "BEFORE="+before)
 	})
+	// A commit message with "[skip ci]" keeps the check from ever seeing the rewrite,
+	// so the next push arrives with the rewritten board as its BEFORE.
+	t.Run("rewrite in a push that was never checked", func(t *testing.T) {
+		b, _ := start(t)
+		b.write("ledger/build.jsonl", "")
+		b.post("a different one")
+		unchecked := b.commit()
+		b.post("three")
+		b.commit()
+		b.check(false, "line 1 was changed", "BEFORE="+unchecked)
+		b.check(false, "line 1 was changed", "PR_BASE="+unchecked)
+	})
 	t.Run("truncation", func(t *testing.T) {
 		b, before := start(t)
 		b.write("ledger/build.jsonl", firstLine(b.read()))

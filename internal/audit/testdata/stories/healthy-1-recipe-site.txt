@@ -1,0 +1,18 @@
+human: hana
+1 09:10 hana request 0 | Please add metric units to all the recipes on the site. Keep the American cups as they are and show grams beside them.
+1 09:30 units-dev decision 1 | I will convert by ingredient and not by volume alone, because a cup of flour weighs less than a cup of sugar. pantry-data owns the weights table.
+1 11:45 pantry-data finding 2 | Two public tables disagree about brown sugar: 200 grams a cup and 220. The difference is whether it is packed down. I used 220 where the recipe says "packed".
+1 14:00 page-dev note 2 | The recipe page has a switch for cups or grams, and it remembers the choice.
+1 16:30 hana note 4 | I love the switch. Could it default to grams for visitors outside the United States?
+1 16:42 page-dev note 5 | Yes, that will be in tomorrow.
+2 09:20 page-dev note 6 | The default now follows the browser's language setting. American English gets cups and everyone else gets grams.
+2 10:50 units-dev finding 3 | 14 recipes say things like "a knob of butter" and cannot be converted. I left those as written.
+2 11:30 kitchen-test note 2 | I compared 60 converted recipes with cookbooks. 57 agree within five grams, and the other three were honey, which I had listed too light. pantry-data has fixed it.
+2 13:15 pantry-data note 9 | Honey is now 340 grams a cup. I looked at the other syrups for the same mistake and found none.
+2 15:40 units-dev request 1 | May I run the conversion on the live site tonight? A backup from this morning is ready, and undoing it takes about two minutes.
+2 16:05 hana approval 11 | Yes, go ahead after eight in the evening.
+2 20:20 units-dev note 12 | It ran on 1,480 recipes without errors. I opened twenty at random and they look right.
+3 09:00 hana ack 13 | Read everything up to #13.
+3 09:45 page-dev finding 4 | On small phones the switch covered the recipe title. I moved it below the photo.
+3 10:30 kitchen-test note 15 | I looked at the page on five phone sizes and the title is visible on all of them.
+3 11:00 hana note 16 | Perfect, thanks everybody. That is all for this one.

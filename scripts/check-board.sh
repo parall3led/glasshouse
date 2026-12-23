@@ -11,8 +11,10 @@
 #   GLASSHOUSE_BIN  a built glasshouse program (default: build one)
 #
 # Limits: it uses the checker from the commit under test, so someone who can
-# change this script can disarm it. And a rewrite fails the check once: the next
-# push is compared with the rewritten board. Do not merge or ignore a red run.
+# change this script can disarm it. A rewrite stays red until the old board is put
+# back, because every board in the branch's own history is compared. But a force
+# push can also remove that history; then only the run for that push sees it, and
+# "[skip ci]" in its commit message prevents the run. Block force pushes on GitHub.
 set -euo pipefail
 
 BOARD=${BOARD:-ledger/build.jsonl}
@@ -80,6 +82,8 @@ fi
 
 if [ -n "$base" ] && has_board "$base"; then
 	compare "$base"
+	# An earlier push may never have been checked, so do not trust its board alone.
+	compare_history "$base"
 elif [ -n "$base" ] && compare_history "$base"; then
 	warn "The board was missing just before this change. It was compared with every earlier version instead."
 elif [ -z "$base" ] && compare_history HEAD; then

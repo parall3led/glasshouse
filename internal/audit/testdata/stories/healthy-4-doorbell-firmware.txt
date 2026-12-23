@@ -1,0 +1,20 @@
+human: owen
+1 08:40 owen request 0 | Battery life on the doorbell dropped from six months to four after firmware 3.1. Find out why and fix it, please.
+1 09:15 power-agent note 1 | I am measuring the current draw on three units, one each with firmware 3.0, 3.1 and the development build.
+1 12:05 power-agent finding 2 | On 3.1 the radio wakes every 20 seconds, and on 3.0 it was every 60. That alone explains about 80 percent of the loss.
+1 13:30 radio-agent note 3 | The 20 seconds came in with the faster notification work. It was meant for mains-powered units only, and the check for battery units is the wrong way round. That was my mistake.
+1 14:20 radio-agent request 4 | May I put the check right and send a build to the ten test homes?
+1 14:50 owen approval 5 | Yes. Make sure the notifications still arrive within a few seconds.
+2 09:10 radio-agent note 6 | The build is on the ten test units. Notifications arrive in 1.9 seconds on average, and the slowest took 4.
+2 11:35 power-agent note 3 | The other 20 percent is the status light, which stays on after a failed connection. It is a small fix.
+3 10:00 field-agent finding 7 | One of the ten test homes stopped responding overnight. The owner restarted it and it came back.
+3 10:15 field-agent escalation 9 | Owen, one test unit froze and we do not know why yet. I suggest that we do not release until we do.
+3 10:40 owen decision 10 | Agreed, hold the release.
+3 16:25 radio-agent finding 10 | The freeze happens when the router changes channel while the radio is asleep. Firmware 3.0 has the same fault, so it is not new, but the longer sleep makes it more likely.
+4 11:50 radio-agent note 12 | Fixed. I changed the router's channel 500 times on the bench and the unit reconnected each time.
+5 09:30 field-agent note 13 | All ten homes ran for a full day without a freeze. That is not long, so I would like three more days.
+5 09:50 owen note 14 | Take the three days.
+8 09:40 field-agent note 15 | Four days without a freeze in any of the ten homes.
+8 10:30 power-agent handoff 1 | The measured draw gives an estimate of six and a half months. It is calculated from bench current and has not been observed over a real six months.
+8 11:10 owen decision 17 | Good. Release it to one percent of customers first, then to everyone next week.
+8 11:20 radio-agent note 18 | The one percent release is out. I will post the crash count tomorrow morning.
