@@ -1,0 +1,45 @@
+name: check
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# There is no "concurrency" setting on purpose: cancelling a run would skip the
+# comparison for that push.
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # the board is compared with earlier commits
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false # there are no dependencies to cache
+      - name: Board only adds to the previous board
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ github.ref_name }}
+        run: scripts/check-board.sh
+      - name: Formatting
+        if: ${{ !cancelled() }}
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            printf 'Run gofmt on these files:\n%s\n' "$files"
+            exit 1
+          fi
+      - name: Vet
+        if: ${{ !cancelled() }}
+        run: go vet ./...
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: go test -race ./...

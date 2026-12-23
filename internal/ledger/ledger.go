@@ -2,7 +2,7 @@
 package ledger
 
 import (
-	"bufio"
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -63,29 +63,55 @@ func (m Message) ComputeHash() string {
 	return hex.EncodeToString(s[:])
 }
 
-// Load reads every message. It does not verify the chain; see Verify.
+// badLine is a line of the file that does not hold a message.
+type badLine struct {
+	line  int // counting from 1
+	after int // how many readable messages come before it
+	raw   []byte
+	err   error
+}
+
+func (b badLine) reason() string {
+	raw := []rune(strings.ToValidUTF8(string(b.raw), "\uFFFD"))
+	if len(raw) > 200 {
+		raw = append(raw[:200], []rune("...")...)
+	}
+	return fmt.Sprintf("line %d of the file is damaged and was left out (%v). It holds: %s", b.line, b.err, string(raw))
+}
+
+// parse reads every message it can and returns the lines it could not.
+func parse(raw []byte) (msgs []Message, bad []badLine) {
+	n := 0
+	for line := range bytes.Lines(raw) {
+		n++
+		line = bytes.TrimRight(line, "\r\n")
+		if len(line) == 0 {
+			continue
+		}
+		var m Message
+		if err := json.Unmarshal(line, &m); err != nil {
+			bad = append(bad, badLine{n, len(msgs), line, err})
+			continue
+		}
+		msgs = append(msgs, m)
+	}
+	return msgs, bad
+}
+
+// Load reads every message, or fails if any line is damaged. It does not verify
+// the chain. To show a human whatever is readable, use VerifyFile.
 func Load(path string) ([]Message, error) {
-	f, err := os.Open(path)
+	raw, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	var out []Message
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64<<10), 16<<20)
-	for n := 1; sc.Scan(); n++ {
-		if len(sc.Bytes()) == 0 {
-			continue
-		}
-		var m Message
-		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
-			return out, fmt.Errorf("line %d: %w", n, err)
-		}
-		out = append(out, m)
+	msgs, bad := parse(raw)
+	if len(bad) > 0 {
+		return msgs, fmt.Errorf("line %d of %s is damaged: %w", bad[0].line, path, bad[0].err)
 	}
-	return out, sc.Err()
+	return msgs, nil
 }
 
 // Next validates m and chains it onto msgs without writing anything: it assigns
@@ -140,7 +166,7 @@ func AppendSigned(path string, m Message, key ed25519.PrivateKey) (Message, erro
 	}
 	msgs, err := Load(path)
 	if err != nil {
-		return m, err
+		return m, fmt.Errorf("nothing was posted: %w. Reading still works; a human should run verify and repair the file before anyone posts again", err)
 	}
 	if m, err = Next(msgs, m, key); err != nil {
 		return m, err

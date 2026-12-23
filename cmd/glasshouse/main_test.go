@@ -50,7 +50,7 @@ func TestEndToEnd(t *testing.T) {
 	contains(t, got, "human/h (signed) [approval] re:2")
 	contains(t, got, "human/h (unsigned) [ack] re:3")
 	contains(t, got, "<U+001B>[2Jgone\n  #9 fake header")
-	got = cli(t, 0, "verify", "-anchor", anchor, "-pub", pub)
+	got = cli(t, 1, "verify", "-anchor", anchor, "-pub", pub) // #5 is not signed
 	contains(t, got, "Anchor holds")
 	contains(t, got, "UNPROVEN #5")
 

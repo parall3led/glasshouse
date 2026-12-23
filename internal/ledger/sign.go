@@ -46,7 +46,7 @@ func (m Message) Proven(pub ed25519.PublicKey) bool {
 // wrote. Relayed messages are always listed. A board has one human key.
 func VerifyHuman(msgs []Message, pub ed25519.PublicKey) []Problem {
 	var out []Problem
-	for i, m := range msgs {
+	for _, m := range msgs {
 		if m.Role != Human || m.Proven(pub) {
 			continue
 		}
@@ -56,7 +56,7 @@ func VerifyHuman(msgs []Message, pub ed25519.PublicKey) []Problem {
 		} else if m.Sig != "" {
 			why = "carries a signature that does not match the human's key"
 		}
-		out = append(out, Problem{i + 1, why})
+		out = append(out, Problem{m.Seq, why})
 	}
 	return out
 }

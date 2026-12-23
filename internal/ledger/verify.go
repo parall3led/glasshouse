@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -46,32 +47,97 @@ func Verify(msgs []Message) []Problem {
 	return out
 }
 
-// VerifyFile is Verify plus a check of the raw file: every line must be exactly
-// what Append would write, so nothing can hide in fields that Load ignores.
+// VerifyFile returns every readable message in the file and everything wrong with
+// it: what Verify finds, damaged lines, and lines that are not exactly what Append
+// would write, so nothing can hide in fields that readers ignore. The error is
+// only for a file that cannot be opened. A missing file is an empty ledger.
 func VerifyFile(path string) ([]Message, []Problem, error) {
-	msgs, err := Load(path)
-	if err != nil {
-		return msgs, Verify(msgs), err
-	}
 	raw, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil, nil, nil
 	} else if err != nil {
-		return msgs, nil, err
+		return nil, nil, err
 	}
-	probs := Verify(msgs)
-	n := 0
+	msgs, bad := parse(raw)
+
+	// Where a damaged line took the place of a message, stand in a blank one, so
+	// that one bad line is not reported again for every message after it.
+	var full []Message
+	blank := map[int]bool{} // positions in full, counting from 1
+	var probs []Problem
+	for i := 0; i <= len(msgs); i++ {
+		n := 0
+		for ; len(bad) > 0 && bad[0].after == i; bad = bad[1:] {
+			n++
+			probs = append(probs, Problem{len(full) + n, bad[0].reason()})
+		}
+		if i == len(msgs) {
+			break
+		}
+		if n > 0 && msgs[i].Seq == len(full)+n+1 {
+			for range n {
+				b := Message{Kind: KindRequest, Time: msgs[i].Time, Hash: msgs[i].Prev}
+				if len(full) > 0 {
+					b.Time = full[len(full)-1].Time
+				}
+				full = append(full, b)
+				blank[len(full)] = true
+			}
+		}
+		full = append(full, msgs[i])
+	}
+	for _, p := range Verify(full) {
+		if !blank[p.Seq] {
+			probs = append(probs, p)
+		}
+	}
+
+	i := 0
 	for line := range bytes.Lines(raw) {
 		line = bytes.TrimRight(line, "\r\n")
-		if len(line) == 0 || n >= len(msgs) {
+		if len(line) == 0 || json.Unmarshal(line, new(Message)) != nil {
 			continue
 		}
-		if want, err := json.Marshal(msgs[n]); err != nil || !bytes.Equal(line, want) {
-			probs = append(probs, Problem{n + 1, "the line in the file holds extra or reformatted data that readers do not see"})
+		if want, err := json.Marshal(msgs[i]); err != nil || !bytes.Equal(line, want) {
+			probs = append(probs, Problem{msgs[i].Seq, "the line in the file holds extra or reformatted data that readers do not see"})
 		}
-		n++
+		i++
 	}
+	slices.SortStableFunc(probs, func(a, b Problem) int { return a.Seq - b.Seq })
 	return msgs, probs, nil
+}
+
+// CheckExtends reports whether the ledger file cur is the file old, byte for
+// byte, plus lines added at the end. Any other difference is an error, even one
+// that leaves the messages alike. It does not verify the added lines.
+func CheckExtends(old, cur []byte) error {
+	if rest, ok := bytes.CutPrefix(cur, old); ok {
+		if len(old) == 0 || len(rest) == 0 || old[len(old)-1] == '\n' || rest[0] == '\n' {
+			return nil
+		}
+		return errors.New("text was added to the end of the last earlier line")
+	}
+	a, b := bytes.Split(bytes.TrimRight(old, "\n"), []byte("\n")), bytes.Split(bytes.TrimRight(cur, "\n"), []byte("\n"))
+	for i := range a {
+		if len(cur) == 0 || i >= len(b) {
+			if len(cur) == 0 {
+				i = 0
+			}
+			return fmt.Errorf("the end was cut off: line %d and everything after it is gone (%d of %d earlier lines are missing)", i+1, len(a)-i, len(a))
+		}
+		if bytes.Equal(a[i], b[i]) {
+			continue
+		}
+		var x, y Message
+		if json.Unmarshal(a[i], &x) == nil && json.Unmarshal(b[i], &y) == nil {
+			if x.Seq == y.Seq && x.ComputeHash() == y.ComputeHash() {
+				return fmt.Errorf("line %d (message #%d) says the same thing but its bytes were changed", i+1, x.Seq)
+			}
+			return fmt.Errorf("line %d was changed: it held message #%d by %s and now holds message #%d by %s", i+1, x.Seq, x.Author, y.Seq, y.Author)
+		}
+		return fmt.Errorf("line %d was changed", i+1)
+	}
+	return errors.New("blank lines at the end of the earlier file were removed")
 }
 
 // HeadAnchor returns "seq:hash" for the last message, or "0:" for an empty
