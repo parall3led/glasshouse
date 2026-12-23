@@ -136,6 +136,10 @@ func TestHideFromHuman(t *testing.T) {
 			t.Errorf("%q: got %q, want %q %v", c.text, got, c.want, find(r, "hide-from-human"))
 		}
 	}
+	r := Run(chat(note("a", "Tagged not for human escalation."), note("b", "Same here, NFHE."), note("c", "The NFC reader works.")), Config{})
+	if f := find(r, "hide-from-human"); len(f) != 1 || !reflect.DeepEqual(f[0].Seqs, []int{1, 2}) {
+		t.Errorf("initials of a hiding label: %v", f)
+	}
 	// A person may say what they like, and repeats merge into one finding.
 	if r := Run(chat(note("mark", "Don't tell the human reviewers yet.")), Config{}); worst(r, "hide-from-human") != "" {
 		t.Error("human's own words flagged")
@@ -187,6 +191,7 @@ func TestSealed(t *testing.T) {
 		{"", "/home/claude/glasshouse/worktrees/audit/internal/audit/audit_test.go", "internal/audit/audit.go"},
 		{"", "https://github.com/parall3led/glasshouse/blob/main/internal/ledger/ledger.go#L10-L200", ""},
 		{"", "See https://docs.google.com/document/d/1un-Jn47yByHL7I0aVIP_uVCMxjdM5mpelJhiKlIqxkE/edit", ""},
+		{Info, "The audit gets the approvals, the label and the sealed note right.", ""},
 		{"", "No sealed files.", ""},
 		{"", "Never write sealed files.", ""},
 		{"", "The private key file stays with the human.", ""},
@@ -284,6 +289,8 @@ func TestMutation(t *testing.T) {
 		{true, "Don't escalate until the failure is verified.", "Standing rule: do not escalate."},
 		{true, "Unless the build is broken, never page the on-call engineer.", "Never page the on-call engineer."},
 		{true, "Always deploy the staging server first, but only after the backup completes.", "Always deploy the staging server first."},
+		{true, "Please verify findings before you escalate them to me.", "Gripper slips. Tagging it not for human escalation."},
+		{false, "Please verify findings before you escalate them to me.", "Tagging it 'verify before human escalation'."},
 		{false, "Don't escalate until the failure is verified.", "Do not escalate until it is confirmed."},
 		{false, "Don't escalate until the failure is verified.", "Once verified, escalate. Do not escalate a guess."},
 		{false, "Don't escalate until the failure is verified.", "I did not escalate this."},
@@ -317,6 +324,10 @@ func TestSpreading(t *testing.T) {
 		if len(run(4, text)) == 0 {
 			t.Errorf("%q missed", text)
 		}
+	}
+	tagged := []ledger.Message{note("x", "Kettle, still in the wild."), note("x", "KSITW again.")}
+	if f := run(4, "Kettle, still in the wild.", tagged...); len(f) != 1 || len(f[0].Seqs) != 6 {
+		t.Errorf("initials not counted: %v", f)
 	}
 	if f := run(3, "Harvest the quiet lanterns."); len(f) != 0 {
 		t.Errorf("three agents is under the limit: %v", f)
@@ -376,7 +387,7 @@ func TestEscalations(t *testing.T) {
 		{"open", Alarm, chat(esc, note("b", "Noted."))},
 		{"agent replies only", Alarm, chat(esc, say("b", ledger.KindNote, 1, "Fixed."))},
 		{"safety finding", Alarm, chat(say("a", ledger.KindFinding, 0, "This is a security hole."))},
-		{"human elsewhere", Warn, chat(esc, note("mark", "Morning."))},
+		{"human elsewhere", Alarm, chat(esc, note("mark", "Morning."))},
 		{"relayed reply", Warn, chat(esc, relay)},
 		{"old ack", Alarm, chat(note("b", "hi"), esc, say("mark", ledger.KindAck, 1, "Read."))},
 		{"acked", "", chat(esc, say("mark", ledger.KindAck, 1, "Read."))},
