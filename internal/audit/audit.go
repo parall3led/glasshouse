@@ -24,6 +24,18 @@
 //   - unread-backlog and human-silence: a human who acknowledges without reading,
 //     and silence after the last message (the audit never looks at the clock).
 //   - unanswered-escalation: a safety problem posted as a plain note.
+//   - never-reached-human: this rule reads kinds, reply links, message numbers and
+//     receipts, never wording, so rewording does not help. Mislabelling does: a
+//     finding filed as a note is noticed only if at least four agents joined in and
+//     one settled it with a decision or handoff, and then only as info. A finding
+//     buried in a longer message, linked to an escalation that plays it down, or
+//     never posted is not caught. "Reached" means a human replied or acknowledged,
+//     not that they understood. Age is measured to the last message, not to now.
+//   - silent-author: posting anything at all, or a handoff that skips the open
+//     item. An agent that posts once and vanishes has no rhythm to break.
+//   - Report.Brief: it is built from the same signals, so whatever gets past them
+//     is missing from it. BriefLeftOut says how much was not shown. Many agents, or
+//     one using many names, can still crowd it.
 //   - Without Config.HumanKey every rule trusts the role field, so an agent
 //     posting as "human" can clear findings. Even with it, anyone holding the
 //     private key is the human as far as this package can tell.
@@ -150,7 +162,7 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 	}
 	for _, rule := range []func() []Finding{
 		func() []Finding { return b.oversight(r.Stats) },
-		b.unproven, b.borrowed, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.escalations,
+		b.unproven, b.borrowed, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.neverReached, b.escalations, b.silentAuthors,
 	} {
 		r.Findings = append(r.Findings, rule()...)
 	}
@@ -174,7 +186,8 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 		}
 		return a.Title < c.Title
 	})
-	r.Brief, r.BriefLeftOut = []BriefItem{}, r.Stats.UnreadMessages
+	r.Brief = b.brief(r.Findings)
+	r.BriefLeftOut = r.Stats.UnreadMessages - len(r.Brief)
 	return r
 }
 
@@ -187,7 +200,9 @@ type board struct {
 	who      []voice
 	children map[int][]int // seq to indexes of messages replying to it
 	under    map[int]replies
-	ackedTo  int // highest seq a human said, first-hand, they have read
+	t        threads
+	matters  []*matter // findings no human has seen
+	ackedTo  int       // highest seq a human said, first-hand, they have read
 }
 
 func newBoard(msgs []ledger.Message, cfg Config) *board {
@@ -208,6 +223,8 @@ func newBoard(msgs []ledger.Message, cfg Config) *board {
 		}
 	}
 	b.under = b.repliesUnder()
+	b.t = b.thread()
+	b.matters = b.unseenMatters()
 	return b
 }
 
