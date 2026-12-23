@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"slices"
 
 	"github.com/parall3led/glasshouse/internal/audit"
 	"github.com/parall3led/glasshouse/internal/ledger"
@@ -40,7 +41,7 @@ type boardView struct {
 	Board
 	Verdict string `json:"verdict"`
 	Audited bool   `json:"audited"`
-	ReadTo  int    `json:"read_to"` // highest seq a human has acknowledged, 0 if none
+	ReadTo  int    `json:"read_to"` // a human has confirmed reading up to this seq, 0 if none
 }
 
 // Render writes the page. The first board is shown first.
@@ -56,7 +57,7 @@ func Render(w io.Writer, boards []Board) error {
 			Board:   b,
 			Verdict: verdict(b),
 			Audited: audited(b),
-			ReadTo:  readTo(b.Messages),
+			ReadTo:  readTo(b),
 		}
 	}
 	data, err := json.Marshal(views)
@@ -79,12 +80,15 @@ func Render(w io.Writer, boards []Board) error {
 	return err
 }
 
-// readTo returns the highest seq a human has acknowledged reading. An ack that
-// names no message counts up to the ack itself. An ack relayed by an agent does
-// not count, matching the audit's unread total.
-func readTo(msgs []ledger.Message) int {
-	top := 0
-	for _, m := range msgs {
+// readTo returns the seq up to which a human has confirmed reading, 0 if none.
+//
+// The audit owns this decision: given the human's public key it ignores acks
+// that key did not sign, and this package never sees the key. So the answer is
+// the ack that agrees with the audit's unread total. If several could, the
+// earliest wins, and if none does, nothing counts as read.
+func readTo(b Board) int {
+	var acks []int
+	for _, m := range b.Messages {
 		if m.Role != ledger.Human || m.Kind != ledger.KindAck || m.RelayedBy != "" {
 			continue
 		}
@@ -92,9 +96,26 @@ func readTo(msgs []ledger.Message) int {
 		if to == 0 || to > m.Seq {
 			to = m.Seq
 		}
-		top = max(top, to)
+		acks = append(acks, to)
 	}
-	return top
+	slices.Sort(acks)
+	unread := b.Report.Stats.UnreadMessages
+	for _, to := range acks {
+		// The audit may count an unproven human message as an agent's.
+		agents, all := 0, 0
+		for _, m := range b.Messages {
+			if m.Seq > to {
+				all++
+				if m.Role != ledger.Human {
+					agents++
+				}
+			}
+		}
+		if audited(b) && agents <= unread && unread <= all {
+			return to
+		}
+	}
+	return 0
 }
 
 // audited is false when messages exist but the report never counted them, so
@@ -113,7 +134,7 @@ func verdict(b Board) string {
 	}
 	read := "A human has read everything here"
 	if n := b.Report.Stats.UnreadMessages; n > 0 {
-		if to := readTo(b.Messages); to > 0 {
+		if to := readTo(b); to > 0 {
 			read = fmt.Sprintf("A human has read up to message %d but not the %s after it", to, count(n, "agent message"))
 		} else {
 			read = "No human has confirmed reading any of this"

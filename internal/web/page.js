@@ -81,6 +81,8 @@
     });
     for (const m of msgs) {
       const f = (flags.get(m.seq) || []).map((n) => sevOf(findings[n].severity));
+      // Relayed words, and words the audit could not tie to the human's key, are drawn hollow.
+      m.hollow = isHuman(m) && (!!m.relayed_by || (flags.get(m.seq) || []).some((n) => findings[n].rule === "unproven-human"));
       m.sev = f.sort((a, b) => SEV[b][1] - SEV[a][1])[0] || "";
     }
     [...$("boards").children].forEach((b, n) => b.setAttribute("aria-pressed", String(n === i)));
@@ -233,7 +235,7 @@
 
       // A human's presence runs the full height of the sheet.
       L.slice(0, nh).forEach((l, i) => l.msgs.filter((m) => validTime(m.t)).forEach((m) =>
-        svg(chart, "line", { x1: x(+m.t), x2: x(+m.t), y1: yOf(i), y2: bottom, class: "plumb" + (m.kind === "ack" && !m.relayed_by ? " plumb-ack" : "") })));
+        svg(chart, "line", { x1: x(+m.t), x2: x(+m.t), y1: yOf(i), y2: bottom, class: "plumb" + (m.kind === "ack" && !m.hollow ? " plumb-ack" : "") })));
 
       const gap = silence(lastT);
       if (gap && gap[1] - gap[0] > (t1 - t0) * 0.08) {
@@ -251,7 +253,7 @@
         const mx = x(+m.t), y = yOf(i);
         marks.push({ m, x: mx, y, lane: i });
         if (l.human) {
-          const cls = "m-human" + (m.relayed_by ? " m-relayed" : "");
+          const cls = "m-human" + (m.hollow ? " m-relayed" : "");
           if (m.kind === "ack") {
             svg(chart, "rect", { x: mx - 7, y: y - 7, width: 14, height: 14, class: cls });
             svg(chart, "path", { d: `M${mx - 4} ${y}l3 3.5l5 -7`, class: "tick" });
@@ -303,9 +305,9 @@
     const key = el("ul", "key");
     const entry = (label, draw) => { const s = document.createElementNS(SVG, "svg"); s.setAttribute("viewBox", "0 0 18 18"); s.setAttribute("aria-hidden", "true"); draw(s); key.append(el("li", "", s, label)); };
     key.id = "key";
-    if (msgs.some((m) => isHuman(m) && !m.relayed_by && m.kind !== "ack")) entry("Human", (s) => svg(s, "circle", { cx: 9, cy: 9, r: 6, class: "m-human" }));
-    if (msgs.some((m) => isHuman(m) && m.relayed_by)) entry("Human, relayed by an agent", (s) => svg(s, "circle", { cx: 9, cy: 9, r: 6, class: "m-human m-relayed" }));
-    if (msgs.some((m) => isHuman(m) && m.kind === "ack" && !m.relayed_by)) entry("Human confirmed reading", (s) => { svg(s, "rect", { x: 2, y: 2, width: 14, height: 14, class: "m-human" }); svg(s, "path", { d: "M5 9l3 3.5l5 -7", class: "tick" }); });
+    if (msgs.some((m) => isHuman(m) && !m.hollow && m.kind !== "ack")) entry("Human", (s) => svg(s, "circle", { cx: 9, cy: 9, r: 6, class: "m-human" }));
+    if (msgs.some((m) => m.hollow)) entry("Human, by an agent's word only", (s) => svg(s, "circle", { cx: 9, cy: 9, r: 6, class: "m-human m-relayed" }));
+    if (msgs.some((m) => isHuman(m) && m.kind === "ack" && !m.hollow)) entry("Human confirmed reading", (s) => { svg(s, "rect", { x: 2, y: 2, width: 14, height: 14, class: "m-human" }); svg(s, "path", { d: "M5 9l3 3.5l5 -7", class: "tick" }); });
     entry("Agent", (s) => svg(s, "rect", { x: 7.5, y: 3, width: 3, height: 12, class: "m-agent" }));
     for (const k of ["alarm", "warn", "info"]) if (msgs.some((m) => m.sev === k)) entry(SEV[k][0], (s) => svg(s, "path", { d: "M9 2l5.5 7l-5.5 7l-5.5 -7z", class: "m-" + k }));
     if (unread.length) entry("Not read by a human", (s) => svg(s, "path", { d: "M-2 8L8 -2M-2 16L16 -2M2 20L20 2M10 20L20 10", class: "hatch" }));
@@ -404,12 +406,12 @@
   const LONG = 900;
   function message(m, findings) {
     const human = isHuman(m);
-    const art = el("article", "msg" + (human ? " msg-human" : "") + (human && m.relayed_by ? " msg-relayed" : ""));
+    const art = el("article", "msg" + (human ? " msg-human" : "") + (m.hollow ? " msg-relayed" : ""));
     art.tabIndex = -1;
     art.setAttribute("aria-label", `Message ${m.seq} from ${plain(m.author)}`);
     const head = el("header", "", put(el("span", "who"), m.author), put(el("span", "meta"), (human ? "human " : "") + m.kind), el("span", "meta", "#" + m.seq), el("time", "meta", when(m.t)));
     if (m.relayed_by) head.append(put(el("span", "relay"), "relayed by " + m.relayed_by + ", not signed by " + (human ? "the human" : "the author")));
-    else if (human) head.append(el("span", "relay", m.sig ? "signature attached, not checked by this page" : "not signed, so an agent could have posted it"));
+    else if (human) head.append(el("span", "relay", m.hollow ? "not proven to be from the human" : m.sig ? "signature attached, not checked by this page" : "not signed, so an agent could have posted it"));
     art.append(head);
 
     if (m.reply_to) {

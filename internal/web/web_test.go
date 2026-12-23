@@ -119,6 +119,22 @@ func TestVerdict(t *testing.T) {
 	}
 }
 
+func TestReadToFollowsTheAudit(t *testing.T) {
+	b := colony()
+	if got := readTo(b); got != 93 {
+		t.Errorf("readTo = %d, want the latest ack, 93", got)
+	}
+	// The audit rejected the second ack, so only the first still counts.
+	b.Report.Stats.UnreadMessages = 420 - 28 - 2
+	if got := readTo(b); got != 28 {
+		t.Errorf("readTo = %d, want the earlier ack, 28", got)
+	}
+	b.Report.Stats.UnreadMessages = 419
+	if got := readTo(b); got != 0 {
+		t.Errorf("readTo = %d, want 0 when the audit accepts no ack", got)
+	}
+}
+
 func TestEmpty(t *testing.T) {
 	render(t)
 	if !strings.Contains(render(t, Board{Name: "new"}), "Nothing has been posted on this board yet.") {
