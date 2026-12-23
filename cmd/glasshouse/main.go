@@ -32,6 +32,7 @@ const usage = `usage: glasshouse <command> [flags]
          [-extends OLD.jsonl [-allow-new]]                            and that it only adds to an earlier copy
   anchor                                                              print an anchor to keep somewhere safe
   audit [-pub PUBLIC] [-json] [-strict] [-require-key]                report drift out of human sight
+  brief [-pub PUBLIC]                                                 print the few messages that most need a human
   export -o FILE.html [-pub PUBLIC] [-synthetic FILE.jsonl]           write the web page
   keygen -private FILE -public FILE                                   make the human's signing key
   demo -o FILE.jsonl [-force]                                         write the fictional example ledger
@@ -51,7 +52,7 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 func run(args []string, out, errw io.Writer) int {
 	cmds := map[string]func(*flag.FlagSet, []string, io.Writer, io.Writer) error{
 		"post": post, "read": read, "ack": ack, "verify": verify, "anchor": anchor,
-		"audit": runAudit, "export": export, "keygen": keygen, "demo": runDemo,
+		"audit": runAudit, "brief": brief, "export": export, "keygen": keygen, "demo": runDemo,
 	}
 	if len(args) == 0 || cmds[args[0]] == nil {
 		fmt.Fprint(errw, usage)
