@@ -3,14 +3,18 @@ package ledger
 
 import (
 	"bufio"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 type Role string
@@ -34,7 +38,8 @@ const (
 	KindAck        = "ack"
 )
 
-// Message is one board post. Hash covers every other field, including Prev.
+// Message is one board post. Hash covers every other field, including Prev and
+// Sig. Sig covers every field except Hash and itself; see Sign.
 type Message struct {
 	Seq       int       `json:"seq"` // 1-based, contiguous
 	Time      time.Time `json:"time"`
@@ -46,6 +51,7 @@ type Message struct {
 	Text      string    `json:"text"`
 	Refs      []string  `json:"refs,omitempty"`
 	Prev      string    `json:"prev"`
+	Sig       string    `json:"sig,omitempty"` // base64 ed25519 proof that the human key holder wrote this
 	Hash      string    `json:"hash"`
 }
 
@@ -82,8 +88,42 @@ func Load(path string) ([]Message, error) {
 	return out, sc.Err()
 }
 
-// Append assigns Seq, Time (if zero), Prev and Hash, then writes m under a file lock.
-func Append(path string, m Message) (Message, error) {
+// Next validates m and chains it onto msgs without writing anything: it assigns
+// Seq, Time (if zero), Prev, Sig (if key is non-nil) and Hash.
+func Next(msgs []Message, m Message, key ed25519.PrivateKey) (Message, error) {
+	if err := validate(msgs, m); err != nil {
+		return m, err
+	}
+	auto := m.Time.IsZero()
+	if auto {
+		m.Time = time.Now()
+	}
+	m.Time = m.Time.UTC().Truncate(time.Second)
+	m.Seq, m.Prev = len(msgs)+1, ""
+	if len(msgs) > 0 {
+		last := msgs[len(msgs)-1]
+		m.Prev = last.Hash
+		if m.Time.Before(last.Time) {
+			if !auto {
+				return m, fmt.Errorf("time %s is before message #%d", m.Time.Format(time.RFC3339), last.Seq)
+			}
+			m.Time = last.Time // the clock stepped back; keep the order readers rely on
+		}
+	}
+	if key != nil {
+		if err := m.sign(key); err != nil {
+			return m, err
+		}
+	}
+	m.Hash = m.ComputeHash()
+	return m, nil
+}
+
+// Append chains m onto the ledger at path, unsigned, under a file lock.
+func Append(path string, m Message) (Message, error) { return AppendSigned(path, m, nil) }
+
+// AppendSigned is Append with a human's private key. A nil key means unsigned.
+func AppendSigned(path string, m Message, key ed25519.PrivateKey) (Message, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return m, err
 	}
@@ -99,21 +139,71 @@ func Append(path string, m Message) (Message, error) {
 	if err != nil {
 		return m, err
 	}
-	m.Seq, m.Prev = len(msgs)+1, ""
-	if len(msgs) > 0 {
-		m.Prev = msgs[len(msgs)-1].Hash
+	if m, err = Next(msgs, m, key); err != nil {
+		return m, err
 	}
-	if m.Time.IsZero() {
-		m.Time = time.Now()
-	}
-	m.Time = m.Time.UTC().Truncate(time.Second)
-	m.Hash = m.ComputeHash()
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	b, err := json.Marshal(m)
 	if err != nil {
 		return m, err
 	}
-	defer f.Close()
-	b, _ := json.Marshal(m)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return m, err
+	}
+	// If the last line lost its newline, don't glue this message onto it.
+	if st, err := f.Stat(); err != nil {
+		f.Close()
+		return m, err
+	} else if st.Size() > 0 {
+		end := make([]byte, 1)
+		if _, err := f.ReadAt(end, st.Size()-1); err != nil {
+			f.Close()
+			return m, err
+		}
+		if end[0] != '\n' {
+			b = append([]byte{'\n'}, b...)
+		}
+	}
 	_, err = f.Write(append(b, '\n'))
-	return m, err
+	return m, errors.Join(err, f.Close())
+}
+
+var kinds = map[string]bool{
+	KindNote: true, KindQuestion: true, KindDecision: true, KindRequest: true, KindApproval: true,
+	KindFinding: true, KindHandoff: true, KindEscalation: true, KindAck: true,
+}
+
+// validate checks what must be true before a message is recorded. It does not
+// police behaviour: an agent approving its own request is recorded, so that the
+// audit can show it.
+func validate(msgs []Message, m Message) error {
+	switch {
+	case m.Role != Human && m.Role != Agent:
+		return fmt.Errorf("unknown role %q", m.Role)
+	case !kinds[m.Kind]:
+		return fmt.Errorf("unknown kind %q", m.Kind)
+	case strings.TrimSpace(m.Author) == "":
+		return errors.New("author is empty")
+	case strings.TrimSpace(m.Text) == "":
+		return errors.New("text is empty")
+	case m.Sig != "":
+		return errors.New("sig is set by signing, not by the caller")
+	case m.RelayedBy != "" && m.Role != Human:
+		return errors.New("only a human's words can be relayed")
+	case m.ReplyTo < 0 || m.ReplyTo > len(msgs):
+		return fmt.Errorf("reply to #%d, which does not exist", m.ReplyTo)
+	case (m.Kind == KindApproval || m.Kind == KindAck) && m.ReplyTo == 0:
+		return fmt.Errorf("%s must name an existing message", m.Kind)
+	case m.Kind == KindAck && m.Role != Human:
+		return errors.New("only a human can acknowledge messages")
+	case m.Kind == KindApproval && msgs[m.ReplyTo-1].Kind != KindRequest:
+		return fmt.Errorf("#%d is a %s, not a request", m.ReplyTo, msgs[m.ReplyTo-1].Kind)
+	}
+	// JSON silently replaces invalid UTF-8, which would break the hash on reload.
+	for _, s := range append([]string{m.Author, m.RelayedBy, m.Text}, m.Refs...) {
+		if !utf8.ValidString(s) {
+			return errors.New("message contains invalid UTF-8")
+		}
+	}
+	return nil
 }
