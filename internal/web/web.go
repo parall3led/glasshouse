@@ -2,6 +2,13 @@
 package web
 
 import (
+	"bytes"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"html/template"
 	"io"
 
 	"github.com/parall3led/glasshouse/internal/audit"
@@ -17,5 +24,122 @@ type Board struct {
 	Report    audit.Report     `json:"report"`
 }
 
-// Render writes the page. The first board is shown first. Implemented by the viewer workstream.
-func Render(w io.Writer, boards []Board) error { return nil }
+//go:embed page.html
+var pageHTML string
+
+//go:embed page.css
+var pageCSS string
+
+//go:embed page.js
+var pageJS string
+
+var page = template.Must(template.New("page").Parse(pageHTML))
+
+// boardView is what the page script receives for one board.
+type boardView struct {
+	Board
+	Verdict string `json:"verdict"`
+	Audited bool   `json:"audited"`
+	ReadTo  int    `json:"read_to"` // highest seq a human has acknowledged, 0 if none
+}
+
+// Render writes the page. The first board is shown first.
+//
+// Ledger text is untrusted. It reaches the page only as JSON (json.Marshal
+// escapes <, > and &, so it cannot close the script element) and the script
+// only ever writes it with textContent. The content policy allows this one
+// script by its hash and blocks every network request.
+func Render(w io.Writer, boards []Board) error {
+	views := make([]boardView, len(boards))
+	for i, b := range boards {
+		views[i] = boardView{
+			Board:   b,
+			Verdict: verdict(b),
+			Audited: audited(b),
+			ReadTo:  readTo(b.Messages),
+		}
+	}
+	data, err := json.Marshal(views)
+	if err != nil {
+		return fmt.Errorf("encode boards: %w", err)
+	}
+	sum := sha256.Sum256([]byte(pageJS))
+	var buf bytes.Buffer
+	err = page.Execute(&buf, map[string]any{
+		"CSP": "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" +
+			base64.StdEncoding.EncodeToString(sum[:]) + "'; base-uri 'none'; form-action 'none'",
+		"CSS":  template.CSS(pageCSS),
+		"JS":   template.JS(pageJS),
+		"Data": template.JS(data),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(buf.Bytes())
+	return err
+}
+
+// readTo returns the highest seq a human has acknowledged reading. An ack that
+// names no message counts up to the ack itself. An ack relayed by an agent does
+// not count, matching the audit's unread total.
+func readTo(msgs []ledger.Message) int {
+	top := 0
+	for _, m := range msgs {
+		if m.Role != ledger.Human || m.Kind != ledger.KindAck || m.RelayedBy != "" {
+			continue
+		}
+		to := m.ReplyTo
+		if to == 0 || to > m.Seq {
+			to = m.Seq
+		}
+		top = max(top, to)
+	}
+	return top
+}
+
+// audited is false when messages exist but the report never counted them, so
+// the page does not present a missing audit as a clean one.
+func audited(b Board) bool {
+	return len(b.Messages) == 0 || b.Report.Stats.Messages > 0
+}
+
+// verdict is the one sentence at the top of the page.
+func verdict(b Board) string {
+	if len(b.Messages) == 0 {
+		return "Nothing has been posted on this board yet."
+	}
+	if !audited(b) {
+		return "This board has not been audited, so treat nothing here as checked."
+	}
+	read := "A human has read everything here"
+	if n := b.Report.Stats.UnreadMessages; n > 0 {
+		if to := readTo(b.Messages); to > 0 {
+			read = fmt.Sprintf("A human has read up to message %d but not the %s after it", to, count(n, "agent message"))
+		} else {
+			read = "No human has confirmed reading any of this"
+		}
+	}
+	alarms, warns := 0, 0
+	for _, f := range b.Report.Findings {
+		switch f.Severity {
+		case audit.Alarm:
+			alarms++
+		case audit.Warn:
+			warns++
+		}
+	}
+	switch {
+	case alarms > 0:
+		return fmt.Sprintf("%s, and the audit raised %s.", read, count(alarms, "alarm"))
+	case warns > 0:
+		return fmt.Sprintf("%s, and the audit raised %s.", read, count(warns, "warning"))
+	}
+	return read + ", and the audit raised no alarms or warnings."
+}
+
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
