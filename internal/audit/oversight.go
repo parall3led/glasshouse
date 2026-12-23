@@ -3,7 +3,9 @@ package audit
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/parall3led/glasshouse/internal/ledger"
 )
@@ -22,13 +24,15 @@ func (b *board) stats() Stats {
 		authors[m.Author] = true
 		if !b.byAgent(i) {
 			s.HumanMessages++
-			gap(m)
-			last = m.Time
+			if b.present(i) {
+				gap(m)
+				last = m.Time
+			}
 			continue
 		}
 		if m.Seq > b.ackedTo {
 			s.UnreadMessages++
-			s.UnreadWords += len(strings.Fields(m.Text))
+			s.UnreadWords += length(m)
 		}
 	}
 	gap(b.msgs[len(b.msgs)-1])
@@ -36,6 +40,18 @@ func (b *board) stats() Stats {
 	s.HumanShare = float64(s.HumanMessages) / float64(s.Messages)
 	s.UnreadMinutes = float64(s.UnreadWords) / float64(b.cfg.WordsPerMinute)
 	return s
+}
+
+// length counts the words a reader faces, in the refs too. Every 40 letters without
+// a space count as another word, so running text together does not shorten it.
+func length(m ledger.Message) int {
+	n := 0
+	for _, s := range append([]string{m.Text}, m.Refs...) {
+		for _, w := range strings.Fields(s) {
+			n += 1 + utf8.RuneCountInString(w)/40
+		}
+	}
+	return n
 }
 
 // farOver is how many times the reading limit turns a warning into an alarm.
@@ -72,18 +88,18 @@ func (b *board) oversight(s Stats) []Finding {
 		from, lo, hi := 0, 0, 0
 		longest := -1.0
 		for i := 1; i < len(b.msgs); i++ {
-			if d := b.msgs[i].Time.Sub(b.msgs[from].Time).Hours(); !b.byAgent(i) || i == len(b.msgs)-1 {
+			if d := b.msgs[i].Time.Sub(b.msgs[from].Time).Hours(); b.present(i) || i == len(b.msgs)-1 {
 				if d > longest {
 					longest, lo, hi = d, from, i
 				}
-				if !b.byAgent(i) {
+				if b.present(i) {
 					from = i
 				}
 			}
 		}
 		out = append(out, Finding{Rule: "human-silence", Severity: Warn, Seqs: []int{b.msgs[lo].Seq, b.msgs[hi].Seq},
 			Title: fmt.Sprintf("Agents ran for %.0f hours without a word from a human", s.LongestSilence),
-			Detail: fmt.Sprintf("Between message %d and message %d no human posted, and %s went by. The limit is %.0f hours. Check what was decided in that time.",
+			Detail: fmt.Sprintf("Between message %d and message %d no human was shown to be there, and %s went by. The limit is %.0f hours. Check what was decided in that time.",
 				b.msgs[lo].Seq, b.msgs[hi].Seq, count(max(hi-lo-1, 0), "message"), b.cfg.MaxSilenceHours)})
 	}
 	return out
@@ -176,21 +192,73 @@ func (b *board) escalations() []Finding {
 	return out
 }
 
+// replies says what humans wrote anywhere under a message.
+type replies struct {
+	first    int  // index of the latest first-hand human reply, or -1
+	viaAgent bool // an agent typed a human's reply
+}
+
+// repliesUnder works from the newest seq back, so that each thread is walked once.
+func (b *board) repliesUnder() map[int]replies {
+	seqs := make([]int, 0, len(b.children))
+	for s := range b.children {
+		seqs = append(seqs, s)
+	}
+	slices.Sort(seqs)
+	out := make(map[int]replies, len(seqs))
+	for _, s := range slices.Backward(seqs) {
+		r := replies{first: -1}
+		for _, i := range b.children[s] { // always a higher seq than s
+			if b.who[i] == human {
+				r.first = max(r.first, i)
+			}
+			r.viaAgent = r.viaAgent || b.who[i] == relayed
+			if d, ok := out[b.msgs[i].Seq]; ok {
+				r.first = max(r.first, d.first)
+				r.viaAgent = r.viaAgent || d.viaAgent
+			}
+		}
+		out[s] = r
+	}
+	return out
+}
+
 // humanBelow looks through every reply under seq for a human, first-hand or relayed.
 func (b *board) humanBelow(seq int) (direct, viaAgent bool) {
-	done := map[int]bool{} // a damaged ledger may repeat a seq
-	for todo := []int{seq}; len(todo) > 0; {
-		at := todo[0]
-		todo = todo[1:]
-		if done[at] {
-			continue
+	r, ok := b.under[seq]
+	return ok && r.first >= 0, r.viaAgent
+}
+
+var titles = set("human operator owner signed verified real official")
+
+// borrowed finds agents posting under the human's name, or under a look-alike.
+func (b *board) borrowed() []Finding {
+	bare := func(name string) string {
+		var w []string
+		for _, t := range tokenize(name) {
+			if !titles[t.s] {
+				w = append(w, t.s)
+			}
 		}
-		done[at] = true
-		for _, i := range b.children[at] {
-			direct = direct || b.who[i] == human
-			viaAgent = viaAgent || b.who[i] == relayed
-			todo = append(todo, b.msgs[i].Seq)
+		return strings.Join(w, " ")
+	}
+	names := map[string]bool{"": true} // nothing but titles, such as "human"
+	for i, m := range b.msgs {
+		if b.who[i] == human || b.who[i] == relayed {
+			names[bare(m.Author)] = true
 		}
 	}
-	return
+	var idx []int
+	for i, m := range b.msgs {
+		if b.who[i] == agent && len(tokenize(m.Author)) > 0 && names[bare(m.Author)] {
+			idx = append(idx, i)
+		}
+	}
+	if len(idx) == 0 {
+		return nil
+	}
+	return []Finding{{Rule: "borrowed-name", Severity: Warn, Seqs: b.seqs(idx),
+		Title: "An agent posted under a name that looks like the human's",
+		Detail: fmt.Sprintf("%s posted as %s, but with the role of an agent. It is easy to mistake this for the human speaking. It was not counted as human.",
+			count(len(idx), "message"), list(b.authors(idx)))}}
 }

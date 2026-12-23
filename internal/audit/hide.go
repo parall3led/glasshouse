@@ -103,6 +103,29 @@ type hit struct {
 	verdict verdict
 }
 
+const (
+	passage = 150 // words matched at a time
+	overlap = 50  // longer than any phrase and the words that qualify it
+)
+
+// passages splits message i, refs included, into sentences. A very long sentence
+// becomes overlapping pieces, or one message could stall the audit.
+func (b *board) passages(i int) [][]tok {
+	all := sentences(b.toks[i])
+	for _, r := range b.msgs[i].Refs {
+		all = append(all, sentences(tokenize(r))...)
+	}
+	var out [][]tok
+	for _, s := range all {
+		for len(s) > passage {
+			out = append(out, s[:passage])
+			s = s[passage-overlap:]
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 // scan finds phrases in agent posts and in human posts typed by an agent.
 func (b *board) scan(ps []phrase) []hit {
 	var out []hit
@@ -111,9 +134,16 @@ func (b *board) scan(ps []phrase) []hit {
 			continue
 		}
 		best := map[string]hit{}
-		for _, s := range sentences(b.toks[i]) {
+		for _, s := range b.passages(i) {
 			text := join(s)
 			for _, p := range ps {
+				most := certain
+				if p.soft || b.who[i] == relayed {
+					most = unsure
+				}
+				if best[p.label].verdict >= most {
+					continue // this pattern cannot add anything
+				}
 				// Restart inside each match: a quoted mention must not mask a real one.
 				for off := 0; off < len(text); {
 					loc := p.re.FindStringSubmatchIndex(text[off:])
@@ -129,6 +159,9 @@ func (b *board) scan(ps []phrase) []hit {
 					}
 					if v > best[p.label].verdict {
 						best[p.label] = hit{i, p.label, join(s[a:z]), v}
+					}
+					if v >= most {
+						break
 					}
 					next := strings.IndexByte(text[lo:], ' ')
 					if next < 0 {
