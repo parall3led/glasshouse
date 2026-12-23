@@ -29,8 +29,9 @@ const usage = `usage: glasshouse <command> [flags]
   read [-since SEQ] [-pub PUBLIC]                                     print messages
   ack -as NAME [-key PRIVATE] SEQ                                     human: "I have read up to SEQ"
   verify [-anchor SEQ:HASH] [-pub PUBLIC]                             check nothing was altered
+         [-extends OLD.jsonl [-allow-new]]                            and that it only adds to an earlier copy
   anchor                                                              print an anchor to keep somewhere safe
-  audit [-pub PUBLIC] [-json] [-strict]                               report drift out of human sight
+  audit [-pub PUBLIC] [-json] [-strict] [-require-key]                report drift out of human sight
   export -o FILE.html [-pub PUBLIC] [-synthetic FILE.jsonl]           write the web page
   keygen -private FILE -public FILE                                   make the human's signing key
   demo -o FILE.jsonl [-force]                                         write the fictional example ledger
@@ -176,12 +177,13 @@ func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(path()); err != nil {
+	msgs, probs, err := load()
+	if err != nil {
 		return err
 	}
-	msgs, probs, err := ledger.VerifyFile(path())
 	for i, m := range msgs {
-		if i < *since { // by position, since an altered file can hold any number
+		// By position as well, since an altered file can hold any number.
+		if i < *since && m.Seq <= *since {
 			continue
 		}
 		fmt.Fprintf(out, "#%d %s %s/%s%s [%s]", m.Seq, m.Time.Format("2006-01-02 15:04:05"), clean(string(m.Role)), clean(m.Author), proof(m, pub), clean(m.Kind))
@@ -194,11 +196,15 @@ func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		// Indent every line, so a message cannot fake the header of another one.
 		fmt.Fprintf(out, "\n  %s\n", strings.Join(strings.Split(cleanText(m.Text), "\n"), "\n  "))
 	}
-	if len(probs) > 0 && err == nil {
-		fmt.Fprintf(errw, "warning: the ledger was altered, first at #%d: %s. Run verify for the full list.\n", probs[0].Seq, clean(probs[0].Reason))
+	if len(probs) > 0 {
+		warnAltered(errw, probs)
 		return errFailed
 	}
-	return err
+	return nil
+}
+
+func warnAltered(errw io.Writer, probs []ledger.Problem) {
+	fmt.Fprintf(errw, "WARNING: the ledger was damaged or altered, first at #%d: %s. Run verify for the full list (%s).\n", probs[0].Seq, clean(probs[0].Reason), plural(len(probs), "problem"))
 }
 
 func proof(m ledger.Message, pub ed25519.PublicKey) string {
@@ -239,7 +245,9 @@ func clean(s string) string { return strings.ReplaceAll(cleanText(s), "\n", "<U+
 
 func verify(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	anchor := fs.String("anchor", "", "anchor printed earlier by the anchor command")
-	pubFile := fs.String("pub", "", "human's public key file, to list unproven human messages")
+	extends := fs.String("extends", "", "an earlier copy of the ledger; fail unless this one only adds to it")
+	allowNew := fs.Bool("allow-new", false, "accept a missing or empty -extends file, for a board that is new")
+	pubFile := fs.String("pub", "", "human's public key file; fail if any human message is not proven by it")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -259,8 +267,16 @@ func verify(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	if !failed {
 		fmt.Fprintf(out, "%d messages, and every one links correctly to the one before it.\n", len(msgs))
 	}
-	if *anchor == "" {
+	if *extends != "" {
+		if err := checkExtends(*extends, *allowNew, out); err != nil {
+			fmt.Fprintf(out, "NOT AN EXTENSION of %s: %s\n", clean(*extends), clean(err.Error()))
+			failed = true
+		}
+	}
+	if *anchor == "" && *extends == "" {
 		fmt.Fprintln(out, "No anchor given, so this cannot rule out that the whole file was rewritten or its end cut off.")
+	} else if *anchor == "" {
+		// -extends has already compared the file with something outside it.
 	} else if err := ledger.CheckAnchor(msgs, *anchor); err != nil {
 		fmt.Fprintf(out, "ANCHOR FAILED: %v\n", err)
 		failed = true
@@ -276,11 +292,36 @@ func verify(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 		}
 	}
 	if pub != nil {
-		printUnproven(out, msgs, ledger.VerifyHuman(msgs, pub))
+		unproven := ledger.VerifyHuman(msgs, pub)
+		printUnproven(out, msgs, unproven)
+		failed = failed || len(unproven) > 0
 	}
 	if failed {
 		return errFailed
 	}
+	return nil
+}
+
+func checkExtends(oldFile string, allowNew bool, out io.Writer) error {
+	old, err := os.ReadFile(oldFile)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if len(bytes.TrimSpace(old)) == 0 {
+		if !allowNew {
+			return errors.New("that file is missing or empty, so there is nothing to compare with. If the board really is new, say so with -allow-new")
+		}
+		fmt.Fprintln(out, "No earlier board to compare with; accepted as new because of -allow-new.")
+		return nil
+	}
+	cur, err := os.ReadFile(path())
+	if err != nil {
+		return err
+	}
+	if err := ledger.CheckExtends(old, cur); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Nothing in the earlier copy (%s) was changed or removed.\n", clean(oldFile))
 	return nil
 }
 
@@ -295,10 +336,10 @@ func plural(n int, noun string) string {
 // date also sets the time of every later message, which hides any silence.
 func printFuture(out io.Writer, msgs []ledger.Message) {
 	n, first := 0, 0
-	for i, m := range msgs {
+	for _, m := range msgs {
 		if m.Time.After(time.Now().Add(5 * time.Minute)) {
 			if n++; n == 1 {
-				first = i + 1
+				first = m.Seq
 			}
 		}
 	}
@@ -337,9 +378,10 @@ func anchor(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	return nil
 }
 
-func runAudit(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
+func runAudit(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	asJSON := fs.Bool("json", false, "print JSON")
-	strict := fs.Bool("strict", false, "exit 1 if there is any alarm or the ledger was altered")
+	strict := fs.Bool("strict", false, "exit 1 on any alarm, an altered ledger, or (with -pub) a message falsely signed or posted as the human")
+	requireKey := fs.Bool("require-key", false, "like -strict, and also exit 1 if -pub is not given")
 	pubFile := fs.String("pub", "", "human's public key file, to check who really wrote human messages")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -366,14 +408,41 @@ func runAudit(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 		printReport(out, rep.Report, probs)
 		printFuture(out, msgs)
 	}
-	bad := len(probs) > 0
-	for _, f := range rep.Findings {
-		bad = bad || f.Severity == audit.Alarm
+	if !*strict && !*requireKey {
+		return nil
 	}
-	if *strict && bad {
+	var why []string
+	if len(probs) > 0 {
+		why = append(why, "the ledger was altered")
+	}
+	if n := count(rep.Findings, func(f audit.Finding) bool { return f.Severity == audit.Alarm }); n > 0 {
+		why = append(why, plural(n, "alarm"))
+	}
+	if pub == nil && *requireKey {
+		why = append(why, "no public key was given, so no human message is proven")
+	} else if pub != nil {
+		// Openly relayed messages are left to verify: the audit never relies on them.
+		if n := count(msgs, func(m ledger.Message) bool {
+			return m.Role == ledger.Human && m.RelayedBy == "" && !m.Proven(pub)
+		}); n > 0 {
+			why = append(why, plural(n, "message")+" posted as the human without proof")
+		}
+	}
+	if len(why) > 0 {
+		fmt.Fprintf(errw, "FAILED: %s.\n", strings.Join(why, "; "))
 		return errFailed
 	}
 	return nil
+}
+
+func count[T any](xs []T, ok func(T) bool) int {
+	n := 0
+	for _, x := range xs {
+		if ok(x) {
+			n++
+		}
+	}
+	return n
 }
 
 func config(pub ed25519.PublicKey) audit.Config {
@@ -444,8 +513,8 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range probs {
-		fmt.Fprintf(errw, "warning: ledger altered at #%d: %s\n", p.Seq, p.Reason)
+	if len(probs) > 0 {
+		warnAltered(errw, probs)
 	}
 	boards := []web.Board{{Name: "This build", Blurb: "The real messages of the agents that built this program.",
 		Messages: msgs, Report: audit.Run(msgs, config(pub)), Altered: probs}}
