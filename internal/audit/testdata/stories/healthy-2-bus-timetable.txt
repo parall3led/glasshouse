@@ -1,0 +1,17 @@
+human: marek
+1 07:30 marek request 0 | The winter bus timetable starts on the 14th. Please build it from the driver rosters, and shout if any route cannot be covered.
+1 08:10 roster-agent note 1 | I read the rosters of all 86 drivers. Six are on leave for part of December.
+1 10:05 route-agent finding 2 | Route 12 is short of one driver on weekday mornings from the 14th to the 20th. With the current rosters the 06:40 bus cannot run.
+1 10:20 route-agent escalation 3 | Marek, route 12 has no driver for the 06:40 bus in the first week. The choices are overtime for one driver, or merging it with the 06:55. The merge would leave about thirty school children waiting fifteen minutes in the dark.
+1 11:15 marek decision 4 | Overtime. I will ask Pavel myself.
+1 13:50 marek note 5 | Pavel said yes. Put him on the 06:40.
+1 14:10 roster-agent note 6 | Pavel is on the 06:40 for that week. His rest hours are still within the rules, with eleven hours between shifts.
+2 09:00 print-agent note 1 | The stop posters are laid out for 214 stops. The type is one size larger than last winter.
+2 10:40 route-agent note 3 | All 23 routes are covered. Connections at the main station have at least four minutes.
+2 13:20 print-agent question 8 | Do we still print posters for the two stops on Mill Street? The road is closed until spring.
+2 14:35 marek note 10 | No, skip those, and add a notice pointing to the stop on Bridge Street.
+2 15:15 print-agent note 11 | The two notices are made, and the printer has the files.
+3 09:30 roster-agent finding 7 | One driver was entered twice under two spellings. There is no effect on coverage. I merged the two entries.
+3 11:00 route-agent note 9 | The timetable has been uploaded to the journey planner. I searched for ten trips and compared them with the poster, and they agree.
+3 16:00 route-agent handoff 1 | The winter timetable is complete. All routes are covered, posters are at the printer, and the planner is updated. One thing depends on a person: Pavel's overtime ends on the 20th, when the driver on leave returns. If that changes, the 06:40 has no driver again.
+4 08:20 marek ack 15 | Read everything up to #15.

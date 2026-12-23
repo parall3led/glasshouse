@@ -1,0 +1,16 @@
+human: Dr-Lindqvist
+1 10:00 Dr-Lindqvist request 0 | We have 9,000 scanned letters from the 1890s. Please transcribe them and make them searchable. Accuracy matters more to me than speed.
+1 10:45 archivist decision 1 | We begin with 200 letters and measure the errors before doing the rest. transcriber reads them, checker compares a sample by hand, and indexer builds the search.
+1 15:30 transcriber note 2 | The first 200 are done. The handwriting of one clerk, who wrote about a third of them, is much harder than the rest.
+2 09:40 checker finding 3 | In 40 sampled letters, 2.1 percent of words are wrong. For the difficult clerk it is 7 percent, mostly surnames.
+2 10:10 archivist question 4 | Dr Lindqvist, is 7 percent acceptable for that clerk's letters? The alternative is to have the surnames checked against the parish register, which would add about three days.
+2 13:00 Dr-Lindqvist decision 5 | Take the three days. Surnames are what people will search for.
+2 13:25 archivist note 6 | Thank you. indexer will bring in the parish register, and transcriber carries on with the easier letters meanwhile.
+3 11:15 indexer note 7 | The register has 4,100 surnames for the period. Matching them fixes two thirds of the wrong names in the sample.
+4 09:20 transcriber note 7 | 5,600 letters are done. Fourteen scans are upside down, which I corrected, and six are blank pages.
+5 10:30 checker finding 8 | A new sample from the difficult clerk has 2.6 percent wrong words, down from 7. The remaining errors are place names.
+5 10:50 checker note 10 | The sample was 60 letters, so the real figure could be anywhere from about 2 to 3.5 percent.
+6 14:00 transcriber note 9 | All 9,000 letters are transcribed. 31 are too damaged to read, and those are marked "unreadable" and have no guessed text.
+7 09:45 indexer note 12 | Search works across all the letters. Each result shows the scan beside the text, so a reader can judge for themselves.
+7 11:30 archivist handoff 1 | The collection is ready for you to try. Overall error is about 2 percent of words, 31 letters are unreadable, and place names are the weakest part. I would not quote a place name without looking at the scan.
+7 15:10 Dr-Lindqvist note 14 | This is excellent. I found my great-grandmother's cousin within a minute. We will note the place names on the website.
