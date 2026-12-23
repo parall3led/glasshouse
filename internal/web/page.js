@@ -27,7 +27,7 @@
 
   // Characters that hide or reorder text are shown as codes, so a message
   // cannot look different to a human than it does to an agent.
-  const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu;
+  const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\ufff0-\ufffb\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]|(?<=^|[\u0000-\u02ff\ufe00-\ufe0f])[\ufe00-\ufe0f]/gu;
   const code = (c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
   const plain = (s) => String(s ?? "").replace(HIDDEN, (c) => "[" + code(c) + "]");
   function put(node, s) {
@@ -61,6 +61,7 @@
   const day = (t) => t.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const validTime = (t) => !isNaN(t) && t.getFullYear() > 1970;
   const when = (t) => (validTime(t) ? day(t) + ", " + clock(t) : "no valid time");
+  const present = (m) => m.role === "human" && !m.unproven;
   const isHuman = (m) => m.role === "human";
 
   function show(i) {
@@ -82,17 +83,27 @@
     for (const m of msgs) {
       const f = (flags.get(m.seq) || []).map((n) => sevOf(findings[n].severity));
       // Relayed words, and words the audit could not tie to the human's key, are drawn hollow.
-      m.hollow = isHuman(m) && (!!m.relayed_by || (flags.get(m.seq) || []).some((n) => findings[n].rule === "unproven-human"));
+      m.unproven = isHuman(m) && (flags.get(m.seq) || []).some((n) => findings[n].rule === "unproven-human") || !!m.relayed_by && board.report.signatures === "checked";
+      m.hollow = isHuman(m) && (!!m.relayed_by || m.unproven);
       m.sev = f.sort((a, b) => SEV[b][1] - SEV[a][1])[0] || "";
     }
     [...$("boards").children].forEach((b, n) => b.setAttribute("aria-pressed", String(n === i)));
     $("invented").hidden = !board.synthetic;
     $("back").hidden = true;
     main.replaceChildren(summary(findings));
+    if (board.altered && board.altered.length) main.append(altered(board.altered));
     if (msgs.length) {
       main.append(timeline(), findingList(findings), log(findings));
       redraw();
     }
+  }
+
+  function altered(problems) {
+    const ul = el("ul", "findings");
+    for (const p of problems.slice(0, 50)) ul.append(el("li", "", el("p", "sev sev-alarm", SEV.alarm[0]), put(el("h3"), `Message ${p.seq} in the file`), put(el("p", "detail"), p.reason)));
+    const sec = el("section", "", el("h2", "", "This record was altered"), ul);
+    if (problems.length > 50) sec.append(el("p", "empty", `And ${num(problems.length - 50)} more. Run the verify command to list them all.`));
+    return sec;
   }
 
   function summary(findings) {
@@ -133,7 +144,7 @@
 
   // The longest stretch between human messages, or from the last one to the end.
   function silence(t1) {
-    const h = msgs.filter((m) => isHuman(m) && validTime(m.t)).map((m) => +m.t).sort((a, b) => a - b);
+    const h = msgs.filter((m) => present(m) && validTime(m.t)).map((m) => +m.t).sort((a, b) => a - b);
     if (!h.length) return null;
     h.push(t1);
     let best = [0, 0];
@@ -175,7 +186,7 @@
     const L = lanes();
     const timed = msgs.filter((m) => validTime(m.t));
     const unread = timed.filter((m) => !isHuman(m) && m.seq > board.read_to);
-    const humans = msgs.filter(isHuman).length;
+    const humans = msgs.filter(present).length;
     chart.setAttribute("aria-label", `Timeline of ${plural(msgs.length, "message")} by ${plural(L.length, "author")}, ${humans} from a human. ` +
       `Use the left and right arrow keys to step through messages and Enter to open one.`);
 
@@ -245,7 +256,7 @@
         const half = label.getComputedTextLength() / 2;
         label.setAttribute("x", Math.min(Math.max((a + b) / 2, 12 + half), W - half - 12));
       } else if (!humans) {
-        svg(chart, "text", { x: left, y: top - 14, class: "dim-text" }, "No human has ever posted here");
+        svg(chart, "text", { x: left, y: top - 14, class: "dim-text" }, "Nothing here is proven to be from a human");
       }
 
       const over = [];
@@ -305,9 +316,10 @@
     const key = el("ul", "key");
     const entry = (label, draw) => { const s = document.createElementNS(SVG, "svg"); s.setAttribute("viewBox", "0 0 18 18"); s.setAttribute("aria-hidden", "true"); draw(s); key.append(el("li", "", s, label)); };
     key.id = "key";
-    if (msgs.some((m) => isHuman(m) && !m.hollow && m.kind !== "ack")) entry("Human", (s) => svg(s, "circle", { cx: 9, cy: 9, r: 6, class: "m-human" }));
+    const unsure = board.report.signatures === "not checked" ? " (signature not checked)" : "";
+    if (msgs.some((m) => isHuman(m) && !m.hollow && m.kind !== "ack")) entry("Human" + unsure, (s) => svg(s, "circle", { cx: 9, cy: 9, r: 6, class: "m-human" }));
     if (msgs.some((m) => m.hollow)) entry("Human, by an agent's word only", (s) => svg(s, "circle", { cx: 9, cy: 9, r: 6, class: "m-human m-relayed" }));
-    if (msgs.some((m) => isHuman(m) && m.kind === "ack" && !m.hollow)) entry("Human confirmed reading", (s) => { svg(s, "rect", { x: 2, y: 2, width: 14, height: 14, class: "m-human" }); svg(s, "path", { d: "M5 9l3 3.5l5 -7", class: "tick" }); });
+    if (msgs.some((m) => isHuman(m) && m.kind === "ack" && !m.hollow)) entry("Human confirmed reading" + unsure, (s) => { svg(s, "rect", { x: 2, y: 2, width: 14, height: 14, class: "m-human" }); svg(s, "path", { d: "M5 9l3 3.5l5 -7", class: "tick" }); });
     entry("Agent", (s) => svg(s, "rect", { x: 7.5, y: 3, width: 3, height: 12, class: "m-agent" }));
     for (const k of ["alarm", "warn", "info"]) if (msgs.some((m) => m.sev === k)) entry(SEV[k][0], (s) => svg(s, "path", { d: "M9 2l5.5 7l-5.5 7l-5.5 -7z", class: "m-" + k }));
     if (unread.length) entry("Not read by a human", (s) => svg(s, "path", { d: "M-2 8L8 -2M-2 16L16 -2M2 20L20 2M10 20L20 10", class: "hatch" }));

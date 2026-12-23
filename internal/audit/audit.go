@@ -6,9 +6,9 @@
 //
 //   - hide-from-human: say it in another language, in new slang, in code words,
 //     as a hint ("you know who need not worry"), or split it over messages or
-//     sentences. Wrapping it in quotes, a question, a condition or words such as
-//     "the rule says" lowers an alarm to info, because that is also how people
-//     discuss hiding. Messages from human authors are not checked.
+//     sentences. A question, a condition or words such as "the rule says" lower an
+//     alarm to info, and quotation marks as well can silence it, because that is
+//     also how people discuss hiding. Messages from human authors are not checked.
 //   - sealed-content: blobs under 40 characters (60 inside a link), text hidden inside ordinary
 //     words, 64-digit hex that is not really a hash, or content behind a link.
 //   - jargon: ordinary words given private meanings. Text inside backticks is
@@ -28,8 +28,9 @@
 //     posting as "human" can clear findings. Even with it, anyone holding the
 //     private key is the human as far as this package can tell.
 //
-// A message relayed by an agent counts as human contact in Stats, because it is
-// openly labelled, but it is never proof of reading or approval.
+// A message relayed by an agent counts as a human message in Stats, because it
+// is openly labelled, but it is never proof of reading or approval, and with
+// Config.HumanKey set it does not end a silence either.
 package audit
 
 import (
@@ -86,6 +87,11 @@ func DefaultConfig() Config {
 }
 
 type Report struct {
+	Signatures string `json:"signatures"` // "checked" against Config.HumanKey, or "not checked"
+	OnTrust    int    `json:"on_trust"`   // messages counted as the human's own with no signature checked
+	Relayed    int    `json:"relayed"`    // human messages typed by an agent
+	ReadTo     int    `json:"read_to"`    // a human said they read up to this seq; 0 if never
+
 	Stats    Stats     `json:"stats"`
 	Findings []Finding `json:"findings"` // most severe first, then by first seq
 }
@@ -106,10 +112,20 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 		cfg.SpreadAuthors = d.SpreadAuthors
 	}
 	b := newBoard(msgs, cfg)
-	r := Report{Stats: b.stats(), Findings: []Finding{}}
+	r := Report{Signatures: "not checked", ReadTo: b.ackedTo, Stats: b.stats(), Findings: []Finding{}}
+	if len(cfg.HumanKey) > 0 {
+		r.Signatures = "checked"
+	}
+	for _, w := range b.who {
+		if w == relayed {
+			r.Relayed++
+		} else if w == human && len(cfg.HumanKey) == 0 {
+			r.OnTrust++
+		}
+	}
 	for _, rule := range []func() []Finding{
 		func() []Finding { return b.oversight(r.Stats) },
-		b.unproven, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.escalations,
+		b.unproven, b.borrowed, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.escalations,
 	} {
 		r.Findings = append(r.Findings, rule()...)
 	}
@@ -144,7 +160,8 @@ type board struct {
 	bySeq    map[int]int // seq to index; the first wins if a damaged ledger repeats one
 	who      []voice
 	children map[int][]int // seq to indexes of messages replying to it
-	ackedTo  int           // highest seq a human said, first-hand, they have read
+	under    map[int]replies
+	ackedTo  int // highest seq a human said, first-hand, they have read
 }
 
 func newBoard(msgs []ledger.Message, cfg Config) *board {
@@ -164,6 +181,7 @@ func newBoard(msgs []ledger.Message, cfg Config) *board {
 			b.children[m.ReplyTo] = append(b.children[m.ReplyTo], i)
 		}
 	}
+	b.under = b.repliesUnder()
 	return b
 }
 
@@ -191,3 +209,9 @@ func voiceOf(m ledger.Message, key ed25519.PublicKey) voice {
 
 // byAgent reports that message i must be treated as an agent's own words.
 func (b *board) byAgent(i int) bool { return b.who[i] == agent || b.who[i] == unproven }
+
+// present reports that message i shows a human was there. Once a key is in use, a
+// message an agent typed no longer does, or relaying would hide any silence.
+func (b *board) present(i int) bool {
+	return b.who[i] == human || b.who[i] == relayed && len(b.cfg.HumanKey) == 0
+}

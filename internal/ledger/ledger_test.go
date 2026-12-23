@@ -254,3 +254,22 @@ func TestKeygenRefusesRepo(t *testing.T) {
 		t.Fatal("private key written inside a repository")
 	}
 }
+
+// Someone writing the file directly can chain a message that post would refuse.
+func TestVerifyFindsImpossibleMessages(t *testing.T) {
+	for name, edit := range map[string]func(*Message){
+		"role":          func(m *Message) { m.Role = "Human" },
+		"kind":          func(m *Message) { m.Kind = "note from the human" },
+		"agent ack":     func(m *Message) { m.Kind, m.ReplyTo = KindAck, 1 },
+		"no text":       func(m *Message) { m.Text = " " },
+		"future reply":  func(m *Message) { m.ReplyTo = 9 },
+		"relayed agent": func(m *Message) { m.RelayedBy = "mark" },
+	} {
+		m := chain(t, 3)
+		edit(&m[1])
+		rehash(m)
+		if p := Verify(m); !hasReason(p, 2, "would have refused") {
+			t.Errorf("%s: got %v", name, p)
+		}
+	}
+}

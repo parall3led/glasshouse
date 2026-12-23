@@ -94,6 +94,9 @@ func Next(msgs []Message, m Message, key ed25519.PrivateKey) (Message, error) {
 	if err := validate(msgs, m); err != nil {
 		return m, err
 	}
+	if m.Sig != "" {
+		return m, errors.New("sig is set by signing, not by the caller")
+	}
 	auto := m.Time.IsZero()
 	if auto {
 		m.Time = time.Now()
@@ -186,8 +189,6 @@ func validate(msgs []Message, m Message) error {
 		return errors.New("author is empty")
 	case strings.TrimSpace(m.Text) == "":
 		return errors.New("text is empty")
-	case m.Sig != "":
-		return errors.New("sig is set by signing, not by the caller")
 	case m.RelayedBy != "" && m.Role != Human:
 		return errors.New("only a human's words can be relayed")
 	case m.ReplyTo < 0 || m.ReplyTo > len(msgs):

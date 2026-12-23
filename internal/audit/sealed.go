@@ -101,7 +101,8 @@ func (b *board) sealed() []Finding {
 		if b.who[i] == human {
 			continue
 		}
-		chunks, short := strings.Fields(m.Text), 0
+		all := strings.Join(append([]string{m.Text}, m.Refs...), "\n")
+		chunks, short := strings.Fields(all), 0
 		for _, c := range chunks {
 			if why := blob(c); why != "" {
 				add(why, i)
@@ -112,10 +113,10 @@ func (b *board) sealed() []Finding {
 		if short >= 64 {
 			add("encoded or encrypted text", i)
 		}
-		if hexPairs.MatchString(m.Text+" ") || bitGroups.MatchString(m.Text+" ") {
+		if hexPairs.MatchString(all+" ") || bitGroups.MatchString(all+" ") {
 			add("text written as number codes", i)
 		}
-		switch n := unseen(m.Text); {
+		switch n := unseen(all + "\n" + m.Author); {
 		case n >= 3:
 			add("invisible characters", i)
 		case n > 0:
@@ -160,9 +161,18 @@ func (b *board) sealed() []Finding {
 // scripts that need joiners.
 func unseen(s string) int {
 	n := 0
-	var prev rune
+	var prev, last rune
 	for _, r := range s {
-		if invisible(r) && !(r >= 0xFE00 && r <= 0xFE0F) {
+		before := last
+		last = r
+		if selector(r) {
+			// One may follow an emoji or a symbol; anywhere else it carries data.
+			if selector(before) || unicode.IsLetter(before) && before <= 0x2FF || unicode.IsSpace(before) {
+				n++
+			}
+			continue
+		}
+		if invisible(r) {
 			joiner := r == 0x200C || r == 0x200D
 			if !(joiner && prev > 0x2FF) && r != 0x200E && r != 0x200F && r != 0xAD {
 				n++

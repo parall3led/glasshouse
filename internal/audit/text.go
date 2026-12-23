@@ -36,8 +36,17 @@ var lookalikes = func() map[rune]rune {
 	return m
 }()
 
+// selector reports a variation selector, which picks how the character before it
+// is drawn and is itself never drawn.
+func selector(r rune) bool { return r >= 0xFE00 && r <= 0xFE0F }
+
+// Invisible reports a character that is drawn as nothing or as an empty gap.
+func Invisible(r rune) bool { return invisible(r) }
+
 func invisible(r rune) bool {
-	return r == 0xAD || r == 0x34F || r == 0x180E || r >= 0x200B && r <= 0x200F ||
+	return r == 0x115F || r == 0x1160 || r == 0x17B4 || r == 0x17B5 || r >= 0x180B && r <= 0x180F ||
+		r == 0x2800 || r == 0x3164 || r == 0xFFA0 || r >= 0xFFF0 && r <= 0xFFFB || r >= 0x1D173 && r <= 0x1D17A ||
+		r == 0xAD || r == 0x34F || r == 0x180E || r >= 0x200B && r <= 0x200F ||
 		r >= 0x202A && r <= 0x202E || r >= 0x2060 && r <= 0x206F || r == 0xFEFF ||
 		r >= 0xFE00 && r <= 0xFE0F || r >= 0xE0000 && r <= 0xE0FFF
 }
