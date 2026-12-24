@@ -333,3 +333,24 @@ func TestHashStableForOddCharacters(t *testing.T) {
 		t.Fatalf("hash changed: %s", got)
 	}
 }
+
+// Many agents starting one board at the same moment must all get through.
+func TestManyWritersStartOneBoard(t *testing.T) {
+	for range 40 {
+		path := filepath.Join(t.TempDir(), "sub", "l.jsonl")
+		var wg sync.WaitGroup
+		for i := range 16 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, err := Append(path, Message{Author: "a", Role: Agent, Kind: KindNote, Text: fmt.Sprint(i)}); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		wg.Wait()
+		if msgs, ps, err := VerifyFile(path); err != nil || len(ps) > 0 || len(msgs) != 16 {
+			t.Fatalf("%d messages, problems %v, error %v", len(msgs), ps, err)
+		}
+	}
+}

@@ -204,10 +204,18 @@ func realPath(path string) (string, error) {
 	if err == nil {
 		return real, nil
 	}
-	if _, lerr := os.Lstat(path); !os.IsNotExist(err) || lerr == nil {
-		return "", fmt.Errorf("%s cannot be followed to a ledger: %w", path, err)
+	if !os.IsNotExist(err) {
+		return "", err
 	}
-	return path, nil // not there yet
+	// Either there is no ledger yet, or another post created it a moment ago. Only a
+	// link that still leads nowhere is an error.
+	if st, err := os.Lstat(path); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		return path, nil
+	}
+	if real, err = filepath.EvalSymlinks(path); err != nil {
+		return "", fmt.Errorf("%s is a link that leads to no ledger: %w", path, err)
+	}
+	return real, nil
 }
 
 // lockWait is how long a post waits for other posts to finish.
