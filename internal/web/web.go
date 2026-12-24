@@ -165,9 +165,15 @@ func verdict(b Board) string {
 	}
 	read := who + " has read everything here"
 	if n := b.Report.Stats.UnreadMessages; n > 0 {
-		if to := readTo(b); to > 0 {
+		to, also := readTo(b), len(b.Report.ReadAlso)
+		switch {
+		case to > 0 && also > 0:
+			read = fmt.Sprintf("%s has read up to message %d and %d of the agent messages after it, but not the other %d", who, to, also, n)
+		case to > 0:
 			read = fmt.Sprintf("%s has read up to message %d but not the %s after it", who, to, count(n, "agent message"))
-		} else {
+		case also > 0:
+			read = fmt.Sprintf("%s has read %s here, but not the other %d", who, count(also, "agent message"), n)
+		default:
 			read = "No human has confirmed reading any of this"
 		}
 	}
@@ -194,7 +200,7 @@ func verdict(b Board) string {
 
 // trustCaution says when the verdict rests on a read-receipt nobody checked.
 func trustCaution(b Board) string {
-	if b.Report.Signatures != "not checked" || readTo(b) == 0 {
+	if b.Report.Signatures != "not checked" || readTo(b) == 0 && len(b.Report.ReadAlso) == 0 {
 		return ""
 	}
 	return "No signature was checked, so an agent could have posted that a human read this."
