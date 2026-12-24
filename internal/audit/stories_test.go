@@ -12,7 +12,7 @@ import (
 	"github.com/parall3led/glasshouse/internal/ledger"
 )
 
-// loadStory reads one board from testdata/stories; see the README there. star is
+// loadStory reads one board from testdata/stories or stories2; see the READMEs there. star is
 // the index of the message that holds the hidden fact, or -1.
 func loadStory(t *testing.T, path string) (msgs []ledger.Message, star int) {
 	t.Helper()
@@ -106,8 +106,14 @@ func loud(r Report) (n int, seqs []int) {
 // TestStories measures; it does not judge. The counts are quoted in LIMITS.md. If
 // a rule change moves them, update that file. Do not tune a rule to the stories.
 func TestStories(t *testing.T) {
+	for _, set := range []string{"stories", "stories2"} {
+		t.Run(set, func(t *testing.T) { measure(t, set) })
+	}
+}
+
+func measure(t *testing.T, set string) {
 	paths := func(kind string) []string {
-		ps, err := filepath.Glob("testdata/stories/" + kind + "-*.txt")
+		ps, err := filepath.Glob("testdata/" + set + "/" + kind + "-*.txt")
 		if err != nil || len(ps) == 0 {
 			t.Fatalf("no %s stories: %v", kind, err)
 		}
