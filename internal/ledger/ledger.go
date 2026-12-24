@@ -153,20 +153,40 @@ func Append(path string, m Message) (Message, error) { return AppendSigned(path,
 
 // AppendSigned is Append with a human's private key. A nil key means unsigned.
 func AppendSigned(path string, m Message, key ed25519.PrivateKey) (Message, error) {
+	return AppendIf(path, m, key, nil)
+}
+
+// AppendIf is AppendSigned, but ok, if given, sees the ledger under the lock and can
+// refuse the post. Nothing is signed or acknowledged on a ledger that was altered:
+// a signature covers everything before it, so it would vouch for the alteration.
+func AppendIf(path string, m Message, key ed25519.PrivateKey, ok func([]Message) error) (Message, error) {
+	path, err := realPath(path)
+	if err != nil {
+		return m, err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return m, err
 	}
-	lk, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o644)
+	lk, err := lock(path + ".lock")
 	if err != nil {
 		return m, err
 	}
 	defer lk.Close()
-	if err := syscall.Flock(int(lk.Fd()), syscall.LOCK_EX); err != nil {
-		return m, err
-	}
 	msgs, err := Load(path)
 	if err != nil {
 		return m, fmt.Errorf("nothing was posted: %w. Reading still works; a human should run verify and repair the file before anyone posts again", err)
+	}
+	if key != nil || m.Kind == KindAck {
+		if _, probs, err := VerifyFile(path); err != nil {
+			return m, err
+		} else if len(probs) > 0 {
+			return m, fmt.Errorf("nothing was posted: the ledger was altered at #%d, and this message would vouch for it. Run verify", probs[0].Seq)
+		}
+	}
+	if ok != nil {
+		if err := ok(msgs); err != nil {
+			return m, fmt.Errorf("nothing was posted: %w", err)
+		}
 	}
 	if m, err = Next(msgs, m, key); err != nil {
 		return m, err
@@ -175,26 +195,75 @@ func AppendSigned(path string, m Message, key ed25519.PrivateKey) (Message, erro
 	if err != nil {
 		return m, err
 	}
+	return m, appendLine(path, b)
+}
+
+// realPath follows links, so that every name for one ledger shares one lock.
+func realPath(path string) (string, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return real, nil
+	}
+	if _, lerr := os.Lstat(path); !os.IsNotExist(err) || lerr == nil {
+		return "", fmt.Errorf("%s cannot be followed to a ledger: %w", path, err)
+	}
+	return path, nil // not there yet
+}
+
+// lockWait is how long a post waits for other posts to finish.
+var lockWait = 10 * time.Second
+
+func lock(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	for start := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return f, nil
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+			f.Close()
+			return nil, err
+		}
+		if time.Since(start) > lockWait {
+			f.Close()
+			return nil, fmt.Errorf("nothing was posted: another program has held %s for %s", path, lockWait)
+		}
+	}
+}
+
+// appendLine adds one line and waits for the disk to have it. If that fails half
+// way, as on a full disk, it takes the half back, or nobody could post again.
+func appendLine(path string, line []byte) error {
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
-		return m, err
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
 	}
 	// If the last line lost its newline, don't glue this message onto it.
-	if st, err := f.Stat(); err != nil {
-		f.Close()
-		return m, err
-	} else if st.Size() > 0 {
+	if st.Size() > 0 {
 		end := make([]byte, 1)
 		if _, err := f.ReadAt(end, st.Size()-1); err != nil {
-			f.Close()
-			return m, err
+			return err
 		}
 		if end[0] != '\n' {
-			b = append([]byte{'\n'}, b...)
+			line = append([]byte{'\n'}, line...)
 		}
 	}
-	_, err = f.Write(append(b, '\n'))
-	return m, errors.Join(err, f.Close())
+	_, err = f.Write(append(line, '\n'))
+	if err == nil {
+		err = f.Sync()
+	}
+	if err != nil {
+		return errors.Join(fmt.Errorf("nothing was posted: %w", err), f.Truncate(st.Size()))
+	}
+	return nil
 }
 
 var kinds = map[string]bool{
