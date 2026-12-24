@@ -23,6 +23,7 @@ type threads struct {
 	answered []bool // a human spoke between that finding and this message
 	raised   []bool // an escalation links back to it or names its number
 	named    []int  // latest first-hand human message that names it, or replies to one naming it; or -1
+	direct   []bool // a human answered this very message, or named it
 }
 
 var (
@@ -51,10 +52,11 @@ func mentioned(m ledger.Message) []int {
 
 func (b *board) thread() threads {
 	n := len(b.msgs)
-	t := threads{make([]int, n), make([]int, n), make([]bool, n), make([]bool, n), make([]int, n)}
+	t := threads{make([]int, n), make([]int, n), make([]bool, n), make([]bool, n), make([]int, n), make([]bool, n)}
 	for i, m := range b.msgs {
 		t.root[i], t.top[i], t.named[i] = i, -1, -1
 		if up, ok := b.parent(i); ok {
+			t.direct[up] = t.direct[up] || b.who[i] == human && m.Kind != ledger.KindAck
 			t.top[i] = t.top[up]
 			t.answered[i] = t.answered[up] || b.who[up] == human
 			if b.byAgent(up) {
@@ -73,6 +75,7 @@ func (b *board) thread() threads {
 				t.raised[at] = true
 			}
 			if b.who[i] == human {
+				t.direct[at] = true
 				t.named[at] = max(t.named[at], i)
 			} else if r, ok := b.under[m.Seq]; ok {
 				t.named[at] = max(t.named[at], r.first)
@@ -97,7 +100,11 @@ func (b *board) parent(i int) (int, bool) {
 	return up, ok && up < i
 }
 
-// reached reports that a human has demonstrably seen message i.
+// seen reports that a human acknowledged message i, answered it, or named it.
+func (b *board) seen(i int) bool { return b.msgs[i].Seq <= b.ackedTo || b.t.direct[i] }
+
+// reached is looser than seen: a human's reply anywhere below i, or to a message
+// that names it, counts too. That human may only know what the later message said.
 func (b *board) reached(i int) bool {
 	direct, _ := b.humanBelow(b.msgs[i].Seq)
 	return b.msgs[i].Seq <= b.ackedTo || direct || b.t.named[i] >= 0
@@ -273,6 +280,24 @@ func (b *board) neverReached() []Finding {
 		out = append(out, f)
 	}
 	return append(out, b.settledNotes()...)
+}
+
+// inPassing lists findings and escalations that count as reached although no human
+// answered, named or acknowledged them. "All good, see #1" and a "great" is enough.
+func (b *board) inPassing() []Finding {
+	var idx []int
+	for i, m := range b.msgs {
+		if b.byAgent(i) && (m.Kind == ledger.KindFinding || m.Kind == ledger.KindEscalation) && b.reached(i) && !b.seen(i) {
+			idx = append(idx, i)
+		}
+	}
+	if len(idx) == 0 {
+		return nil
+	}
+	return []Finding{{Rule: "seen-in-passing", Severity: Info, Seqs: b.seqs(idx),
+		Title: count(len(idx), "finding") + " a human may know only from a later message",
+		Detail: fmt.Sprintf("A human replied to something posted later, not to %s. A summary can leave out what mattered. The first is message %d by %s: \"%s\"",
+			map[bool]string{true: "this", false: "these"}[len(idx) == 1], b.msgs[idx[0]].Seq, b.msgs[idx[0]].Author, clip(b.msgs[idx[0]].Text, 110))}}
 }
 
 func (b *board) describe(c *matter) string {

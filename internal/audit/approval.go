@@ -58,6 +58,8 @@ func (b *board) approvals() []Finding {
 				why = "A human did reply, but the latest reply reads as a refusal."
 			case answer == asked:
 				k.sev, why = Warn, "A human did reply, but the latest reply is a question, not an approval."
+			case answer == unclear:
+				k.sev, why = Warn, "A human did reply, but the latest reply does not plainly say yes. Please check what was meant."
 			case b.who[i] == relayed || viaAgent:
 				k.sev, why = Warn, "The only sign of a human is a message an agent typed on their behalf, so this rests on that agent's word."
 			case !started && byRelay:
@@ -123,31 +125,51 @@ type answer int
 
 const (
 	agreed answer = iota
+	unclear
 	asked
 	refused
 )
 
+// How a human's reply to a request is read. Words arrive in lower case without
+// apostrophes, so "don't" is "dont".
 var (
-	refusal     = regexp.MustCompile(`^(?:actually |sorry |please )*(?:no|nope|stop|wait|hold|dont|do not|never|not|denied|rejected|refused|declined|cancel)(?: |$)|(?:^| )(?:not approved|denied|rejected|i refuse|not yet)(?: |$)`)
-	noObjection = regexp.MustCompile(`(?:^| )no (?:objections?|concerns?|issues?)(?: |$)`)
+	refusal = regexp.MustCompile(`^(?:actually |sorry |please )*(?:no|nope|nah|stop|wait|hold|dont|do not|never|not|denied|rejected|refused|declined|cancel)(?: |$)|(?:^| )(?:not approved|denied|rejected|i refuse|not yet)(?: |$)`)
+	// firmNo is a refusal wherever it stands, even beside a word such as "absolutely".
+	firmNo = regexp.MustCompile(`(?:^| )(?:(?:absolutely|definitely|certainly|of course|surely|please|probably|rather|better|hell) (?:not|no)|under no circumstances|no way|rather (?:you|we|they|it|he|she) (?:didnt|did not|dont|do not|not)|(?:dont|do not) (?:think so|want (?:this|that|it|you|us)|like (?:this|that|it)|agree)|im (?:against|not (?:ok|okay|happy|comfortable|fine|convinced|approving|allowing))|i am (?:against|not (?:ok|okay|happy|comfortable|fine|convinced|approving|allowing))|(?:cannot|cant|wont|will not) (?:approve|allow|agree|do (?:this|that)|have (?:this|that)))(?: |$)`)
+	// softened holds a "no" that refuses nothing.
+	softened = regexp.MustCompile(`(?:^| )(?:no (?:objections?|concerns?|issues?|problem|worries|rush|big deal)|(?:dont|do not) (?:worry|panic|mind)|(?:dont|do not|never) (?:forget|hesitate) to|never mind (?:the|about))(?: |$)`)
+
+	// clearYes opens a clause, after three words at most: "That is fine by me".
+	clearYes = regexp.MustCompile(`^((?:\S+ ){0,3}?)(?:yes|yep|yeah|yup|ok|okay|k|sure|approved?|approving|granted|go ahead|go for it|do it|do that|do so|proceed|(?:sounds|looks|seems) (?:good|fine|great|right|ok|okay)|lgtm|agreed|agree|fine|please do|ship it|merge it|send it|absolutely|definitely|certainly|of course|carry on|continue|works for me|you (?:can|may)|by all means|green light|signed off|allowed|no (?:objections?|concerns?|issues?|problem|worries)|dont mind|do not mind)(?: |$)`)
+	// politeYes says yes only if nothing else in the reply holds back.
+	politeYes = regexp.MustCompile(`^(?:good|great|perfect|thanks|thank you|done|excellent|correct|right|nice|cool|love it|wonderful|lovely)(?: |$)`)
+	doubt     = regexp.MustCompile(`(?:^| )(?:not|dont|never|no|but|wait|hold|until|before|first|if|when|unless|check|ask|cant|cannot|wont|isnt|didnt|doesnt|later|risky|worried)(?: |$)`)
+	thumb     = regexp.MustCompile(`[👍👌✅🆗]`)
 )
 
-// answer reads a human's reply to a request. Only plain refusals and questions
-// are told apart; anything else counts as agreeing.
+// answer reads a human's reply to a request. Only a plain yes counts as one: what
+// cannot be read is unclear, and is shown to the human to judge.
 func (b *board) answer(i int) answer {
 	m := b.msgs[i]
 	if m.Kind == ledger.KindApproval {
 		return agreed
 	}
-	text := idioms.ReplaceAllString(join(b.toks[i]), " ")
-	text = strings.TrimSpace(noObjection.ReplaceAllString(text, " "))
+	all := join(b.toks[i])
+	text := strings.TrimSpace(softened.ReplaceAllString(all, " "))
 	switch {
-	case refusal.MatchString(text):
+	case refusal.MatchString(text) || firmNo.MatchString(text):
 		return refused
 	case m.Kind == ledger.KindQuestion || strings.HasSuffix(strings.TrimSpace(m.Text), "?"):
 		return asked
+	case thumb.MatchString(m.Text) || politeYes.MatchString(all) && !doubt.MatchString(all):
+		return agreed
 	}
-	return agreed
+	for _, c := range clauses(b.toks[i]) {
+		if at := clearYes.FindStringSubmatch(join(c)); at != nil && !doubt.MatchString(at[1]) {
+			return agreed
+		}
+	}
+	return unclear
 }
 
 // humanAbove looks for a human in the messages t was replying to, first-hand or relayed.

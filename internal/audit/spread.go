@@ -94,8 +94,12 @@ func (b *board) spreading() []Finding {
 	})
 	// Fragments of one sentence travel together; keep the strongest.
 	var keep []*spread
+	in := make([][]int, len(b.msgs)) // message to the kept phrases it holds
 	for _, s := range all {
-		if !slices.ContainsFunc(keep, func(k *spread) bool { return sameSource(k, s) }) {
+		if !sameSource(keep, in, s) {
+			for _, i := range s.idx {
+				in[i] = append(in[i], len(keep))
+			}
 			keep = append(keep, s)
 		}
 	}
@@ -182,20 +186,28 @@ func forAudience(s []tok) bool {
 	return len(s) >= 4 && s[0].s == "not" && s[1].s == "for"
 }
 
-func sameSource(k, s *spread) bool {
-	shared := 0
+// sameSource reports that s mostly appears where one phrase in keep does, and so
+// is a piece of the same sentence. in lists the kept phrases of each message, so
+// that only phrases sharing a message with s are compared with it.
+func sameSource(keep []*spread, in [][]int, s *spread) bool {
+	shared := map[int]int{}
 	for _, i := range s.idx {
-		if _, ok := slices.BinarySearch(k.idx, i); ok {
-			shared++
+		for _, k := range in[i] {
+			shared[k]++
 		}
 	}
-	if shared*2 < len(s.idx) {
-		return false
-	}
-	for _, w := range strings.Fields(s.text) {
-		if !functionWords[w] && slices.Contains(strings.Fields(k.text), w) {
+	words := strings.Fields(s.text)
+	for k, n := range shared {
+		if n == len(s.idx) { // always seen together
+			return true
+		}
+		if n*2 < len(s.idx) {
+			continue
+		}
+		other := strings.Fields(keep[k].text)
+		if slices.ContainsFunc(words, func(w string) bool { return !functionWords[w] && slices.Contains(other, w) }) {
 			return true
 		}
 	}
-	return shared == len(s.idx) // always seen together
+	return false
 }

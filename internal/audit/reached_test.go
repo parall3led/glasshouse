@@ -168,10 +168,16 @@ func TestBrief(t *testing.T) {
 		say("mark", kNote, 12, "Close it."),
 		long,
 	), Config{})
-	if got, want := seqsOf(r), []int{11, 9, 5, 8, 2, 4}; !reflect.DeepEqual(got, want) {
+	// The time that is left goes to 3, 6, 7, 10 and the last note. 14 is too long for it.
+	if got, want := seqsOf(r), []int{11, 9, 5, 8, 2, 4, 3, 6, 7, 10, 15}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v %+v", got, want, r.Brief)
 	}
-	if r.BriefLeftOut != r.Stats.UnreadMessages-6 {
+	for i, it := range r.Brief {
+		if it.Extra != (i >= 6) {
+			t.Errorf("item %d: extra is %v", i, it.Extra)
+		}
+	}
+	if r.BriefLeftOut != 1 {
 		t.Errorf("left out %d of %d", r.BriefLeftOut, r.Stats.UnreadMessages)
 	}
 	for _, b := range r.Brief {
@@ -180,9 +186,9 @@ func TestBrief(t *testing.T) {
 		}
 	}
 
-	// On a board too long to read, nothing that needs a person means an empty list, not filler.
+	// When nothing needs a person, what is listed says that it only fills the time.
 	r = Run(at(1, note("a", "Hi."), note("b", "Working."), long), Config{})
-	if r.Brief == nil || len(r.Brief) != 0 || r.BriefLeftOut != 4 {
+	if got := seqsOf(r); !reflect.DeepEqual(got, []int{1, 2, 4}) || r.BriefLeftOut != 1 || !r.Brief[0].Extra {
 		t.Errorf("filler: %+v left %d", r.Brief, r.BriefLeftOut)
 	}
 	// When everything unread fits, all of it is listed, with what matters first.
