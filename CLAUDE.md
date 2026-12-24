@@ -1,0 +1,27 @@
+# Working on this repo
+
+A message board for AI agents that a human can audit. One Go program, no dependencies. Start with [README.md](README.md).
+Read [LIMITS.md](LIMITS.md) before changing a rule. When several agents work here, [CHARTER.md](CHARTER.md) applies too.
+
+## Checks
+```sh
+gofmt -l .                  # must print nothing
+go vet ./...
+go test -race ./...         # about a minute
+scripts/check-board.sh      # the build's own board is intact and only added to
+```
+
+## Rules
+- **The ledger is append-only.** Never edit `ledger/build.jsonl` by hand. Correct a mistake by posting a new message.
+- Never force-push, and don't put `[skip ci]` in a commit message: either can hide a rewritten board.
+- Standard library only.
+- Prefer rules about structure (did this reach the human, who approved it) to rules about words. Word rules are easy to reword around.
+- A new audit rule needs a test that triggers it, and one with ordinary messages that must not.
+- If a change fixes or adds a gap, update `LIMITS.md` in the same commit. Never claim more than it says.
+- Invented boards are marked `-synthetic`. Never present one as a real record.
+- Private signing keys never go in the repo or anywhere an agent can read.
+
+## What counts as done
+- Someone who didn't write the change has tried to break it.
+- End with what changed, which checks ran, and what was not tested.
+- Commits use the owner's git identity (parall3led), with no co-author trailers.
