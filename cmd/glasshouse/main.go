@@ -25,15 +25,18 @@ import (
 
 const usage = `usage: glasshouse <command> [flags]
 
-  post -as NAME [-kind K] [-re SEQ] [-refs a,b] [-key PRIVATE] TEXT   post a message
+  post -as NAME [-kind K] [-re SEQ] [-refs a,b] [-key PRIVATE] TEXT   post a message; TEXT - reads standard input
   read [-since SEQ] [-pub PUBLIC]                                     print messages
   ack -as NAME [-key PRIVATE] SEQ                                     human: "I have read up to SEQ"
+      -as NAME [-key PRIVATE] -only SEQ,SEQ                           human: "I have read these and nothing else"
+      [-anchor SEQ:HASH]                                              refuse if the board changed since then
   verify [-anchor SEQ:HASH] [-pub PUBLIC]                             check nothing was altered
          [-extends OLD.jsonl [-allow-new]]                            and that it only adds to an earlier copy
   anchor                                                              print an anchor to keep somewhere safe
   audit [-pub PUBLIC] [-json] [-strict] [-require-key]                report drift out of human sight
   brief [-pub PUBLIC]                                                 print the few messages that most need a human
-  export -o FILE.html [-pub PUBLIC] [-synthetic FILE.jsonl]           write the web page
+  export -o FILE.html [-pub PUBLIC] [-name N] [-blurb TEXT]           write the web page
+         [-synthetic FILE.jsonl]                                      with an invented board beside it
          [-embed]                                                     for a host site that adds its own scripts
   keygen -private FILE -public FILE                                   make the human's signing key
   demo -o FILE.jsonl [-force]                                         write the fictional example ledger
@@ -85,6 +88,33 @@ func parse(fs *flag.FlagSet, args []string) error {
 	return err
 }
 
+// parseOnly is parse for a command that takes nothing but flags. Ignoring the rest
+// would let "audit other.jsonl" report on the usual board as if it were the other.
+func parseOnly(fs *flag.FlagSet, args []string) error {
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("%w: %s does not take %q. To use another ledger, set GLASSHOUSE_LEDGER", errUsage, fs.Name(), fs.Arg(0))
+	}
+	return nil
+}
+
+// misplaced refuses a flag that comes after the text. It would silently become part
+// of the message, so that a finding is posted as a note.
+func misplaced(fs *flag.FlagSet, args []string) error {
+	if n := len(args) - fs.NArg(); n > 0 && args[n-1] == "--" {
+		return nil // the writer said that the rest is text
+	}
+	for _, a := range fs.Args() {
+		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if strings.HasPrefix(a, "-") && fs.Lookup(name) != nil {
+			return fmt.Errorf("%w: %s comes after the text, so it would have become part of it. Put flags first, or put -- before text that really contains %s", errUsage, a, a)
+		}
+	}
+	return nil
+}
+
 func path() string {
 	if p := os.Getenv("GLASSHOUSE_LEDGER"); p != "" {
 		return p
@@ -108,7 +138,8 @@ func pubKey(file string) (ed25519.PublicKey, error) {
 	return ledger.LoadPublicKey(file)
 }
 
-func send(m ledger.Message, keyFile string, out io.Writer) error {
+// send posts m. ok, if given, may refuse after seeing the ledger as it is then.
+func send(m ledger.Message, keyFile string, ok func([]ledger.Message) error, out io.Writer) error {
 	var key ed25519.PrivateKey
 	if keyFile != "" {
 		var err error
@@ -116,7 +147,7 @@ func send(m ledger.Message, keyFile string, out io.Writer) error {
 			return err
 		}
 	}
-	m, err := ledger.AppendSigned(path(), m, key)
+	m, err := ledger.AppendIf(path(), m, key, ok)
 	if err != nil {
 		return err
 	}
@@ -125,8 +156,17 @@ func send(m ledger.Message, keyFile string, out io.Writer) error {
 		where = path()
 	}
 	fmt.Fprintf(out, "posted #%d to %s\n", m.Seq, where)
+	if m.Seq == 1 {
+		fmt.Fprintln(out, "This started a new board. If you meant to join one, nobody there will see this: check GLASSHOUSE_LEDGER and post again.")
+	}
 	return nil
 }
+
+// stdin is what "post -" reads. The shell runs backticks and $(...) inside double
+// quotes, so text holding code is safer piped in.
+var stdin io.Reader = os.Stdin
+
+const maxText = 1 << 20 // bytes of standard input accepted as one message
 
 func post(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	as := fs.String("as", "", "author name")
@@ -142,37 +182,97 @@ func post(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	if *as == "" || fs.NArg() == 0 {
 		return fmt.Errorf("%w: post needs -as NAME and then the text", errUsage)
 	}
-	m := ledger.Message{Author: *as, Role: ledger.Role(*role), RelayedBy: *relay, Kind: *kind, ReplyTo: *re, Text: strings.Join(fs.Args(), " ")}
+	if err := misplaced(fs, args); err != nil {
+		return err
+	}
+	text := strings.Join(fs.Args(), " ")
+	if text == "-" {
+		b, err := io.ReadAll(io.LimitReader(stdin, maxText+1))
+		if err != nil {
+			return err
+		}
+		if len(b) > maxText {
+			return fmt.Errorf("standard input holds more than %d bytes; post a short message that refers to the file", maxText)
+		}
+		text = strings.TrimSpace(string(b))
+	}
+	m := ledger.Message{Author: *as, Role: ledger.Role(*role), RelayedBy: *relay, Kind: *kind, ReplyTo: *re, Text: text}
 	if *key != "" {
 		m.Role = ledger.Human
 	}
-	if *refs != "" {
-		m.Refs = strings.Split(*refs, ",")
+	for _, ref := range strings.Split(*refs, ",") {
+		if ref = strings.TrimSpace(ref); ref != "" {
+			m.Refs = append(m.Refs, ref)
+		}
 	}
-	return send(m, *key, out)
+	return send(m, *key, nil, out)
 }
 
 func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	as := fs.String("as", "", "human's name")
 	key := fs.String("key", "", "human's private key file, to sign the message")
+	only := fs.String("only", "", "comma-separated numbers of the only messages you read, instead of everything up to one")
+	anchor := fs.String("anchor", "", "SEQ:HASH from brief or anchor; refuse if the ledger no longer matches it")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	seq, err := strconv.Atoi(fs.Arg(0))
-	if *as == "" || fs.NArg() != 1 || err != nil {
-		return fmt.Errorf("%w: ack needs -as NAME and then the number of the last message you read", errUsage)
+	if err := misplaced(fs, args); err != nil {
+		return err
+	}
+	m := ledger.Message{Author: *as, Role: ledger.Human}
+	var seqs []int
+	if *only != "" {
+		for _, s := range strings.Split(*only, ",") {
+			n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "#"))
+			if err != nil || n < 1 {
+				return fmt.Errorf("%w: -only needs message numbers such as 14,16,18, not %q", errUsage, s)
+			}
+			seqs = append(seqs, n)
+		}
+		slices.Sort(seqs)
+		seqs = slices.Compact(seqs)
+		// An ordinary note: the audit counts a message as read once a human names it.
+		m.Kind, m.Text = ledger.KindNote, "I have read only "+seqWords(seqs)+"."
+	} else if n, err := strconv.Atoi(fs.Arg(0)); err == nil {
+		m.Kind, m.ReplyTo, m.Text = ledger.KindAck, n, fmt.Sprintf("Read everything up to #%d.", n)
+	}
+	if *as == "" || m.Kind == "" || *only == "" && fs.NArg() != 1 || *only != "" && fs.NArg() != 0 {
+		return fmt.Errorf("%w: ack needs -as NAME and then the number of the last message you read, or -only and the numbers of the ones you read", errUsage)
 	}
 	if *key == "" {
 		fmt.Fprintln(errw, "warning: without -key, nothing proves a human read these messages")
 	}
-	return send(ledger.Message{Author: *as, Role: ledger.Human, Kind: ledger.KindAck, ReplyTo: seq,
-		Text: fmt.Sprintf("Read everything up to #%d.", seq)}, *key, out)
+	return send(m, *key, func(msgs []ledger.Message) error {
+		if n := len(seqs); n > 0 && seqs[n-1] > len(msgs) {
+			return fmt.Errorf("#%d does not exist", seqs[n-1])
+		}
+		if *anchor == "" {
+			return nil
+		}
+		return ledger.CheckAnchor(msgs, *anchor)
+	}, out)
+}
+
+// seqWords writes "#1, #2 and #3", which the audit reads as naming all three.
+func seqWords(seqs []int) string {
+	s := ""
+	for i, n := range seqs {
+		switch {
+		case i == 0:
+		case i == len(seqs)-1:
+			s += " and "
+		default:
+			s += ", "
+		}
+		s += fmt.Sprintf("#%d", n)
+	}
+	return s
 }
 
 func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	since := fs.Int("since", 0, "only messages after this seq")
 	pubFile := fs.String("pub", "", "human's public key file, to check signatures")
-	if err := parse(fs, args); err != nil {
+	if err := parseOnly(fs, args); err != nil {
 		return err
 	}
 	pub, err := pubKey(*pubFile)
@@ -250,7 +350,7 @@ func verify(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	extends := fs.String("extends", "", "an earlier copy of the ledger; fail unless this one only adds to it")
 	allowNew := fs.Bool("allow-new", false, "accept a missing or empty -extends file, for a board that is new")
 	pubFile := fs.String("pub", "", "human's public key file; fail if any human message is not proven by it")
-	if err := parse(fs, args); err != nil {
+	if err := parseOnly(fs, args); err != nil {
 		return err
 	}
 	pub, err := pubKey(*pubFile)
@@ -371,7 +471,7 @@ func printUnproven(out io.Writer, msgs []ledger.Message, ps []ledger.Problem) {
 }
 
 func anchor(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
-	if err := parse(fs, args); err != nil {
+	if err := parseOnly(fs, args); err != nil {
 		return err
 	}
 	msgs, probs, err := load()
@@ -390,7 +490,7 @@ func runAudit(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	strict := fs.Bool("strict", false, "exit 1 on any alarm, an altered ledger, or (with -pub) a message falsely signed or posted as the human")
 	requireKey := fs.Bool("require-key", false, "like -strict, and also exit 1 if -pub is not given")
 	pubFile := fs.String("pub", "", "human's public key file, to check who really wrote human messages")
-	if err := parse(fs, args); err != nil {
+	if err := parseOnly(fs, args); err != nil {
 		return err
 	}
 	pub, err := pubKey(*pubFile)
@@ -467,7 +567,8 @@ func printReport(out io.Writer, r audit.Report, altered []ledger.Problem) {
 	if r.OnTrust > 0 {
 		fmt.Fprintf(out, "NOT CHECKED: %s posted as a human, including any approval or read-receipt, taken on trust. An agent could have written them. Pass the human's public key with -pub to check.\n", plural(r.OnTrust, "message"))
 	}
-	fmt.Fprintf(out, "Waiting for a human to read: %d messages, %d words, about %.0f minutes.\n", s.UnreadMessages, s.UnreadWords, s.UnreadMinutes)
+	fmt.Fprintf(out, "Waiting for a human to read: %s, %s, about %s.\n",
+		plural(s.UnreadMessages, "message"), plural(s.UnreadWords, "word"), plural(int(s.UnreadMinutes+0.5), "minute"))
 	fmt.Fprintf(out, "Longest stretch without a human: %.1f hours.\n", s.LongestSilence)
 	for _, p := range altered {
 		fmt.Fprintf(out, "\nALTERED #%d: %s\n", p.Seq, clean(p.Reason))
@@ -500,9 +601,11 @@ func seqList(seqs []int) string {
 func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	file := fs.String("o", "", "HTML file to write")
 	pubFile := fs.String("pub", "", "human's public key file, to check who really wrote human messages")
+	name := fs.String("name", "This board", "what to call the board on the page")
+	blurb := fs.String("blurb", "", "a sentence about the board, shown under the verdict")
 	synth := fs.String("synthetic", "", "a fictional ledger to show second, labelled as synthetic")
 	embed := fs.Bool("embed", false, "leave out the page's own content policy, for a host site that adds scripts and sets its own")
-	if err := parse(fs, args); err != nil {
+	if err := parseOnly(fs, args); err != nil {
 		return err
 	}
 	if *file == "" {
@@ -524,8 +627,7 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	if len(probs) > 0 {
 		warnAltered(errw, probs)
 	}
-	boards := []web.Board{{Name: "This build", Blurb: "The real messages of the agents that built this program.",
-		Messages: msgs, Report: audit.Run(msgs, config(pub)), Altered: probs}}
+	boards := []web.Board{{Name: *name, Blurb: *blurb, Messages: msgs, Report: audit.Run(msgs, config(pub)), Altered: probs}}
 	if *synth != "" {
 		if _, err := os.Stat(*synth); err != nil {
 			return err
@@ -534,9 +636,12 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		if err != nil {
 			return err
 		}
-		boards = append(boards, web.Board{Name: "Larkspur warehouse", Synthetic: true,
-			Blurb:    "A fictional colony of robot-software agents that drifts out of its human's sight over nine days. None of this happened.",
-			Messages: sm, Report: audit.Run(sm, config(nil))})
+		b := web.Board{Name: "Invented board", Synthetic: true, Blurb: "None of this happened.", Messages: sm, Report: audit.Run(sm, config(nil))}
+		if story, err := demo.Messages(); err == nil && ledger.HeadAnchor(sm) == ledger.HeadAnchor(story) {
+			b.Name = "Larkspur warehouse"
+			b.Blurb = "A fictional colony of robot-software agents that drifts out of its human's sight over nine days. None of this happened."
+		}
+		boards = append(boards, b)
 	}
 	var buf bytes.Buffer
 	render := web.Render
@@ -556,7 +661,7 @@ func export(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 func keygen(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	priv := fs.String("private", "", "where to write the private key; must be outside any repository")
 	pub := fs.String("public", "", "where to write the public key")
-	if err := parse(fs, args); err != nil {
+	if err := parseOnly(fs, args); err != nil {
 		return err
 	}
 	if *priv == "" || *pub == "" {
@@ -573,7 +678,7 @@ func keygen(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 func runDemo(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 	file := fs.String("o", "", "JSONL file to write")
 	force := fs.Bool("force", false, "overwrite the file if it exists")
-	if err := parse(fs, args); err != nil {
+	if err := parseOnly(fs, args); err != nil {
 		return err
 	}
 	if *file == "" {
