@@ -180,9 +180,9 @@ var (
 	softened = regexp.MustCompile(`(?:^| )(?:no (?:objections?|concerns?|issues?|problem|worries|rush|big deal)|(?:dont|do not) (?:worry|panic|mind)|(?:dont|do not|never) (?:forget|hesitate) to|never mind (?:the|about))(?: |$)`)
 
 	// strongYes can stand beside an instruction: "Yes, use the blue one".
-	strongYes = regexp.MustCompile(`(?:^| )(?:yes|yep|yup|(?:i )?(?:approved?|agree)|approving|agreed|(?:permission )?granted|go ahead|go for it|(?:lets )?do (?:it|that|this|so)|lets go|do what(?:ever)? you need(?: to(?: do)?)?|be my guest|fire away|(?:you have )?my (?:blessing|ok|okay|permission|approval)|proceed|lgtm|please do|(?:ship|merge|send) it|carry on|by all means|green light|signed off|no (?:objections?|concerns?|issues?)|(?:i )?(?:dont|do not) mind|(?:you|they|he|she) (?:can|may)(?: do (?:it|that|this|so))?|(?:i am|im) (?:ok|okay|fine|happy) with (?:it|that|this))(?: |$)`)
+	strongYes = regexp.MustCompile(`(?:^| )(?:yes|yep|yup|(?:i )?(?:approved?|agree)|approving|agreed|(?:permission )?granted|go ahead|go for it|do (?:it|that|this|so)|proceed|lgtm|please do|(?:ship|merge|send) it|carry on|by all means|green light|signed off|no (?:objections?|concerns?|issues?)|(?:i )?(?:dont|do not) mind|(?:you|they|he|she) (?:can|may)(?: do (?:it|that|this|so))?|(?:i am|im) (?:ok|okay|fine|happy) with (?:it|that|this))(?: |$)`)
 	// mildYes is often only "I heard you", so nothing unknown may stand beside it.
-	mildYes = regexp.MustCompile(`(?:^| )(?:ok|okay|k|yeah|sure|fine|alright|all right|good|great|perfect|excellent|done|absolutely|definitely|certainly|of course|allowed|continue|no (?:problem|worries)|(?:that |this |it )?works(?: for me)?|(?:sounds|looks|seems) (?:good|fine|great|right|ok|okay))(?: |$)`)
+	mildYes = regexp.MustCompile(`(?:^| )(?:ok|okay|k|yeah|sure|fine|alright|all right|good|great|perfect|excellent|done|absolutely|definitely|certainly|of course|allowed|continue|no (?:problem|worries)|works for me|(?:sounds|looks|seems) (?:good|fine|great|right|ok|okay))(?: |$)`)
 	filler  = set(`please just with by me that thats this it its is to for all the then very much now so and from my side thing too both thanks thank you`)
 
 	// holdsBack means that a reply is not a plain yes, whatever else it says: it
