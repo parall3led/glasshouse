@@ -173,7 +173,7 @@
       }
       const text = put(el("p", "body"), m.text), gist = put(el("span", b.skim ? "gist skim" : "gist"), b.skim || [...String(m.text ?? "")].slice(0, 240).join(""));
       text.dir = gist.dir = "auto";
-      li.append(el("details", "", el("summary", "", why, gist, put(el("span", "by"), `${m.author}${m.relayed_by ? ` (typed by ${m.relayed_by})` : ""}, message ${b.seq}, ${b.skim ? `${num(b.read)} of ${plural(b.words, "word")}` : plural(b.words, "word")}`)),
+      li.append(el("details", "", el("summary", "", why, gist, put(el("span", "by"), `${m.author}${m.relayed_by ? ` (typed by ${m.relayed_by})` : ""}, message ${b.seq}, ${b.skim ? `${m.kind}, ${num(b.read)} of ${plural(b.words, "word")}` : plural(b.words, "word")}`)),
         el("div", "open", text, m.refs && m.refs.length ? put(el("p", "by"), "Refers to " + m.refs.join(", ")) : null, link(b.seq, null, "Back to reading list", "Show it among the other messages"))));
     }
     const all = el("button", "linkish", "Open all");

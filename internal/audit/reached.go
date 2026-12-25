@@ -151,7 +151,7 @@ func (b *board) unread(i int) bool { return b.who[i] != human && !b.seen(i) }
 // that names it, counts too. That human may only know what the later message said.
 func (b *board) reached(i int) bool {
 	direct, _ := b.humanBelow(b.msgs[i].Seq)
-	return b.msgs[i].Seq <= b.ackedTo || direct || b.t.named[i] >= 0
+	return b.seen(i) || direct || b.t.named[i] >= 0
 }
 
 // closes reports a kind of message by which agents settle a discussion.

@@ -30,13 +30,22 @@ if [ ! -f "\$script" ]; then
 fi
 exec bash "\$script" "\$@"
 HOOK
+# Git calls this one several times for every commit, so it starts no other program unless
+# something from a server has changed.
 cat >"$hooks/reference-transaction" <<HOOK
-#!/usr/bin/env bash
+#!/bin/sh
 $mark
 [ "\$1" = committed ] || exit 0
+server=
+while read -r _ _ ref; do
+	case \$ref in refs/remotes/*) server=1 ;; esac
+done
+[ -n "\$server" ] || exit 0
 script=\$(git rev-parse --show-toplevel 2>/dev/null)/scripts/watch
-[ ! -f "\$script" ] || exec bash "\$script" "\$@"
+[ ! -f "\$script" ] || exec bash "\$script" </dev/null
+echo "GLASSHOUSE: this branch has no scripts/watch, so nobody has looked at what the server holds now. Run scripts/watch on a branch that has it." >&2
 HOOK
 chmod +x "$hooks/pre-push" "$hooks/reference-transaction"
+bash scripts/watch start
 echo "Installed. From now on, git push runs the checks on this computer first, and every push and"
 echo "fetch looks at the board on the server."

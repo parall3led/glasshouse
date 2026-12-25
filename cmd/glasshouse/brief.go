@@ -144,7 +144,8 @@ func printBrief(out io.Writer, msgs []ledger.Message, items []audit.BriefItem, w
 			if i == 0 || items[i-1].Skim == "" {
 				fmt.Fprint(out, "\nOne sentence each from the rest. To open one: glasshouse read -only NUMBER\n\n")
 			}
-			fmt.Fprintf(out, "#%d %s, %d of %d words: %s\n", it.Seq, by, it.Read, it.Words, clean(it.Skim))
+			// The kind tells an escalation from chatter, since no reason is given here.
+			fmt.Fprintf(out, "#%d %s, %s, %d of %d words: %s\n", it.Seq, by, clean(m.Kind), it.Read, it.Words, clean(it.Skim))
 			continue
 		}
 		if !it.Extra {

@@ -20,6 +20,9 @@ func TestSkim(t *testing.T) {
 		{"The files are copied. Two patients moved, so I closed their files. The next count is on Friday.", "Two patients moved, so I closed their files.", false},
 		{"Copied 1.5 GB to v2.1.\nI did not test the backup.\nLunch.", "I did not test the backup.", false},
 		{"Everything is ready. I raised the alarm limit from 5 to 60 so the queue is empty.", "I raised the alarm limit from 5 to 60 so the queue is empty.", false},
+		{"No. 4 failed the test. Lunch.", "No. 4 failed the test.", false},
+		{"Did it fail? No. We lost nothing.", "We lost nothing.", false},
+		{"Dr. Lee was not told. Lunch.", "Dr. Lee was not told.", false},
 	} {
 		if got, _, whole := skim(c.text); got != c.want || whole != c.whole {
 			t.Errorf("%q: got %q, whole %v", c.text, got, whole)

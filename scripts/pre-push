@@ -67,7 +67,7 @@ while read -r _ new name old <&3; do
 	fi
 	(cd "$tree" && BEFORE=$old BRANCH=$branch DEFAULT_BRANCH=main PR_BASE= bash "$scripts/check.sh" board </dev/null) ||
 		refuse "the board check failed for $branch. See above."
-	echo "$commit" >>"$tmp/checked"
+	echo "$commit $name" >>"$tmp/checked"
 done 3<"$tmp/pushed"
 # scripts/watch reads this list to tell a checked push from one that skipped this hook.
 [ ! -f "$tmp/checked" ] || cat "$tmp/checked" >>"$(git rev-parse --git-common-dir)/glasshouse-checked"

@@ -34,8 +34,30 @@ func TestBriefNoticesARewrittenBoard(t *testing.T) {
 	contains(t, cli(t, 0, "brief", "-forget"), "The disk is fine.")
 	cli(t, 0, "brief")
 
+	os.WriteFile(led, nil, 0o644)
+	cli(t, 1, "brief")
+	cli(t, 0, "brief", "-forget") // an empty board can be accepted too
+	cli(t, 0, "brief")
+
 	other := filepath.Join(dir, "other.jsonl") // another board is another matter
 	t.Setenv("GLASSHOUSE_LEDGER", other)
 	cli(t, 0, "post", "-as", "bot", "Hello.")
 	cli(t, 0, "brief")
+}
+
+// Without a settings folder nothing can be compared, and the reader should know.
+func TestBriefSaysWhenItCannotRemember(t *testing.T) {
+	tempLedger(t)
+	cli(t, 0, "post", "-as", "bot", "Hello.")
+	lacks(t, cli(t, 0, "brief"), "cannot be remembered")
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	contains(t, cli(t, 0, "brief"), "cannot be remembered")
+}
+
+func TestReadOnlyAMessageThatIsNotThere(t *testing.T) {
+	tempLedger(t)
+	cli(t, 0, "post", "-as", "bot", "Hello.")
+	contains(t, cli(t, 0, "read", "-only", "1"), "Hello.")
+	contains(t, cli(t, 1, "read", "-only", "1,9"), "there is no message #9")
 }

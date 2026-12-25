@@ -1,8 +1,8 @@
 package audit
 
 import (
-	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -31,15 +31,23 @@ var (
 	peopleWords = set(`people person patient patients child children customer customers guest guests student students driver drivers worker workers visitor visitors resident residents
  passenger passengers family families parent parents volunteer volunteers address addresses consent permission licence license contract lawyer insurance insurer police money account`)
 	routineWords = set(`done complete completed finished ready normal green schedule scheduled planned plan passes pass tidy clean cleaned confirmed archived sorted labelled summary`)
-	hasDigit     = regexp.MustCompile(`\d`)
 )
 
 // pull scores how much a run of words asks for a person's attention.
 func pull(ts []tok) float64 {
+	s := pullOfWords(ts)
+	if aboutSafety(ts) {
+		s += 2
+	}
+	return s
+}
+
+// pullOfWords is pull without the look for safety, which is slow.
+func pullOfWords(ts []tok) float64 {
 	var choice, trouble, limit, no, people, routine, change, yardstick int
 	self, number, question := false, false, false
 	for _, t := range ts {
-		number = number || hasDigit.MatchString(t.s)
+		number = number || strings.ContainsAny(t.s, "0123456789")
 		question = question || t.question
 		switch {
 		case t.s == "i" || t.s == "we" || t.s == "my" || t.s == "our":
@@ -84,9 +92,6 @@ func pull(ts []tok) float64 {
 	if question {
 		s++
 	}
-	if aboutSafety(ts) {
-		s += 2
-	}
 	return s
 }
 
@@ -104,27 +109,58 @@ func skim(text string) (excerpt string, score float64, whole bool) {
 		return strings.TrimSpace(text), 0, true
 	}
 	words := strings.Fields(parts[best])
-	if len(words) <= skimWords {
-		return strings.Join(words, " "), score, len(parts) == 1
+	excerpt = strings.Join(words, " ")
+	if cost(excerpt) <= skimWords {
+		return excerpt, score, len(parts) == 1
 	}
-	at, most := 0, -1e9
-	for i := 0; i+skimWords <= len(words); i++ {
-		if s := pull(tokenize(strings.Join(words[i:i+skimWords], " "))); s > most {
-			at, most = i, s
+	at, end := 0, min(skimWords, len(words))
+	most := -1e9
+	rate := pullOfWords
+	if aboutSafety(tokenize(excerpt)) {
+		rate = pull
+	}
+	for i := 0; i+skimWords <= len(words); i += 1 + len(words)/2000 { // a huge message gets a coarser look
+		if s := rate(tokenize(strings.Join(words[i:i+skimWords], " "))); s > most {
+			at, end, most = i, i+skimWords, s
 		}
 	}
-	excerpt = strings.Join(words[at:at+skimWords], " ")
+	excerpt = strings.Join(words[at:end], " ")
+	cut := end < len(words)
+	if cost(excerpt) > skimWords { // few spaces, so cut inside a word
+		rs := []rune(excerpt)
+		n := sort.Search(len(rs), func(n int) bool { return cost(string(rs[:n+1])) > skimWords })
+		excerpt, cut = strings.TrimSpace(string(rs[:n])), true
+	}
 	if at > 0 {
 		excerpt = "… " + excerpt
 	}
-	if at+skimWords < len(words) {
+	if cut {
 		excerpt += " …"
 	}
 	return excerpt, score, false
 }
 
+// Short forms whose full stop ends no sentence. "No." is one only before a number.
+var (
+	shortForms = set(`e.g i.e vs approx dr mr mrs ms`)
+	numberSign = set(`no nos nr fig`)
+)
+
+// endsHere reports whether the full stop after before, with after behind it, ends a sentence.
+func endsHere(before, after []rune) bool {
+	at := len(before)
+	for at > 0 && !unicode.IsSpace(before[at-1]) {
+		at--
+	}
+	word := strings.ToLower(strings.TrimLeft(string(before[at:]), "(\"'"))
+	for len(after) > 0 && unicode.IsSpace(after[0]) {
+		after = after[1:]
+	}
+	return !shortForms[word] && !(numberSign[word] && len(after) > 0 && unicode.IsDigit(after[0]))
+}
+
 // splitSentences cuts text after a full stop, question mark or exclamation mark that is
-// followed by a space, and at line breaks.
+// followed by a space, after the full-width ones, and at line breaks.
 func splitSentences(text string) []string {
 	var out []string
 	rs := []rune(text)
@@ -139,7 +175,8 @@ func splitSentences(text string) []string {
 		switch {
 		case r == '\n':
 			cut(i)
-		case strings.ContainsRune(".!?。…", r) && i+1 < len(rs) && unicode.IsSpace(rs[i+1]):
+		case strings.ContainsRune("。！？", r),
+			strings.ContainsRune(".!?…", r) && i+1 < len(rs) && unicode.IsSpace(rs[i+1]) && (r != '.' || endsHere(rs[start:i], rs[i+1:])):
 			cut(i + 1)
 		}
 	}

@@ -315,6 +315,11 @@ func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 			return err
 		}
 	}
+	for _, n := range wanted {
+		if len(probs) == 0 && n > len(msgs) {
+			return fmt.Errorf("there is no message #%d; the last one is #%d", n, len(msgs))
+		}
+	}
 	for i, m := range msgs {
 		// By position as well, since an altered file can hold any number.
 		if i < *since && m.Seq <= *since || wanted != nil && !slices.Contains(wanted, m.Seq) {

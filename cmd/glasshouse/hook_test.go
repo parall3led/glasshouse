@@ -260,6 +260,95 @@ func TestPrePushHook(t *testing.T) {
 		out, _ = other.run("git", "commit", "--allow-empty", "-m", "own work goes on")
 		quiet(out)
 	})
+	t.Run("what could not be looked at is looked at later", func(t *testing.T) {
+		b, server := start(t)
+		other := b
+		other.dir = filepath.Join(t.TempDir(), "other")
+		b.git("clone", "-q", server, other.dir)
+		if out, err := other.run("bash", "scripts/install-hook.sh"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		// rewrite pushes a changed board past the checks.
+		rewrite := func(from, to string) {
+			b.write("ledger/build.jsonl", strings.Replace(b.read(), from, to, 1))
+			b.commit()
+			b.run("git", "push", "--no-verify", "origin", "main")
+		}
+		again := func(want string) {
+			t.Helper()
+			out, err := other.run("bash", "scripts/watch")
+			if err != nil || (want == "") != (out == "") || !strings.Contains(out, want) {
+				t.Errorf("%v, want %q in:\n%s", err, want, out)
+			}
+		}
+		again("")
+		sound := b.read()
+
+		// The checker does not build here. That is no reason to accuse anybody.
+		good := other.git("rev-parse", "HEAD")
+		other.write("cmd/glasshouse/main.go", "package main\n\nfunc main() { half")
+		other.commit()
+		rewrite("one", "ONE")
+		out, _ := other.run("git", "fetch")
+		contains(t, out, "could not be compared, because the checker cannot be built here")
+		lacks(t, out, "WARNING")
+		again("could not be compared")
+		other.git("reset", "-q", "--hard", good)
+		again("the board on origin/main is not the one before it")
+		again("")
+
+		// A branch without the script is checked out while more of it arrives.
+		other.git("rm", "-rq", "scripts")
+		other.commit()
+		b.post("two")
+		b.commit()
+		b.run("git", "push", "--no-verify", "origin", "main")
+		out, _ = other.run("git", "fetch")
+		contains(t, out, "this branch has no scripts/watch")
+		other.git("reset", "-q", "--hard", good)
+		again("the board on origin/main is not the one before it") // still
+
+		// Put right, it is quiet again, and the last sound board is the measure.
+		b.write("ledger/build.jsonl", sound)
+		b.post("three")
+		b.commit()
+		b.run("git", "push", "--no-verify", "origin", "main")
+		out, _ = other.run("git", "fetch")
+		lacks(t, out, "GLASSHOUSE")
+
+		// main is deleted and comes back with another past.
+		b.git("--git-dir", server, "config", "receive.denyDeleteCurrent", "ignore")
+		b.git("push", "-q", "--no-verify", "origin", "main:side", ":main")
+		out, _ = other.run("git", "fetch", "--prune")
+		lacks(t, out, "GLASSHOUSE")
+		b.git("checkout", "-q", "--orphan", "fresh")
+		os.Remove(filepath.Join(b.dir, "ledger/build.jsonl"))
+		b.post("another past")
+		b.commit()
+		b.run("git", "push", "--no-verify", "origin", "fresh:main")
+		out, _ = other.run("git", "fetch")
+		contains(t, out, "the board on origin/main is not the one before it")
+	})
+	t.Run("branches made and deleted are no news", func(t *testing.T) {
+		b, server := start(t)
+		other := b
+		other.dir = filepath.Join(t.TempDir(), "other")
+		b.git("clone", "-q", server, other.dir)
+		if out, err := other.run("bash", "scripts/install-hook.sh"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		for _, text := range []string{"tried this", "tried that"} { // the same name, made afresh from main
+			b.git("checkout", "-q", "-B", "try", "main")
+			b.post(text)
+			b.commit()
+			b.git("push", "-q", "--no-verify", "origin", "try", "main:plain")
+			out, _ := other.run("git", "fetch")
+			lacks(t, out, "GLASSHOUSE")
+			b.git("push", "-q", "--no-verify", "origin", ":try", ":plain")
+			out, _ = other.run("git", "fetch", "--prune")
+			lacks(t, out, "GLASSHOUSE")
+		}
+	})
 	t.Run("installing", func(t *testing.T) {
 		b, _ := start(t)
 		if out, err := b.run("bash", "scripts/install-hook.sh"); err != nil {

@@ -71,19 +71,25 @@ more a note. Both counts are unchanged since round one. Silence is not evidence 
 - **The check before a push is easy to skip, and then it is only noticed.** It runs only in a clone
   where `scripts/install-hook.sh` was run. `git push --no-verify` avoids it, and anyone who can edit
   the scripts or controls the shell that pushes can disarm it. Three things notice afterwards, but
-  undo nothing: such a clone says so when a push skipped the checks, it compares the board at every
-  fetch, and `brief` refuses a board that is not the one you saw last. The tests of a skipped push are
-  not run again by themselves. Block force pushes and deleting `main` on GitHub. If an unchecked push
-  merged in a board whose later messages were rewritten, the check cannot tell it from a branch that
-  posted on a copy of its own, and only warns. It also refuses some honest merges, such as one with
-  another project that has a board of its own at the same path.
-- **What `brief` remembers can be changed too.** It keeps the last board it showed you in your
-  settings folder. An agent running as your user can edit that. The first look at a board has nothing
-  to compare with, and boards never pushed or looked at have no witness, except an anchor you keep
-  yourself.
+  undo nothing: such a clone says so when a push skipped the checks, it compares the boards that
+  arrive with every fetch, and `brief` refuses a board that is not the one you saw last. The tests
+  of a skipped push are not run again by themselves. Where Go is missing or the checker does not
+  build, or on a branch without `scripts/watch`, the clone says that it could not look, and looks
+  when `scripts/watch` next runs. If Git's reflog is turned off, it cannot tell a skipped push from
+  a fetch. Block force pushes and deleting `main` on GitHub. If an unchecked push merged in a board
+  whose later messages were rewritten, the check cannot tell it from a branch that posted on a copy
+  of its own, and only warns. It also refuses some honest merges, such as one with another project
+  that has a board of its own at the same path.
+- **What `brief` and the clone remember can be changed too.** `brief` keeps the last board it showed
+  you in your settings folder, and a clone keeps the last sound ones in `.git/glasshouse-watched`.
+  An agent running as your user can edit both. The first look at a board has nothing to compare
+  with, and boards never pushed or looked at have no witness, except an anchor you keep yourself.
 - **A skimmed message is not a read one.** One sentence can hide what the next one says, and an agent
   that knows the word lists can choose which sentence you see. The list shows how many words you did
-  not see.
+  not see, and what kind of message it was.
+- **Reading time is an estimate.** It counts English words. Every second Chinese or Japanese sign and
+  every 40 letters without a space count as a word. For other scripts without spaces it is too low,
+  and the word lists only know English.
 - **A read-receipt names a number, not the words you saw.** `brief` and the page print an `ack`
   command with an anchor, which refuses if the board was rewritten since. Without `-anchor`, only a
   board that no longer links together is refused, and your signature could vouch for new text.

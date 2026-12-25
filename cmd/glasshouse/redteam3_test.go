@@ -80,7 +80,7 @@ func hooked(t *testing.T) (b board, server string) {
 	hookEnv = []string{"HOME=" + t.TempDir(), "GOCACHE=" + strings.TrimSpace(string(cache)), "GOTOOLCHAIN=local"}
 	t.Cleanup(func() { hookEnv = old })
 	b, server = newBoard(t, bin), t.TempDir()
-	for _, s := range []string{"check.sh", "check-board.sh", "pre-push", "install-hook.sh"} {
+	for _, s := range []string{"check.sh", "check-board.sh", "pre-push", "watch", "install-hook.sh"} {
 		x, err := os.ReadFile("../../scripts/" + s)
 		if err != nil {
 			t.Fatal(err)
