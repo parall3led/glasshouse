@@ -18,7 +18,9 @@ var oneNames = set(`github gitlab javascript typescript youtube linkedin wordpre
 func oneName(rs []rune, i int) bool {
 	j := i
 	for j < len(rs) && wordRune(rs[j]) {
-		j++
+		if j++; j-i > 12 { // longer than any of them
+			return false
+		}
 	}
 	return oneNames[strings.ToLower(string(rs[i:j]))]
 }
@@ -89,7 +91,12 @@ func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 func quotedRunes(rs []rune) []bool {
 	q := make([]bool, len(rs))
 	letters, inside := 0, 0
+	unclosed := map[rune]int{} // no end for this mark before this rune, so do not search again
 	for i := 0; i < len(rs); i++ {
+		open := rs[i]
+		if i < unclosed[open] {
+			continue
+		}
 		var end func(int) bool
 		switch r := rs[i]; {
 		case r == '"' || r == '`':
@@ -105,15 +112,18 @@ func quotedRunes(rs []rune) []bool {
 		default:
 			continue
 		}
-		for j := i + 1; j < len(rs) && rs[j] != '\n'; j++ {
-			if end(j) {
-				for k := i; k <= j; k++ {
-					q[k] = true
-				}
-				i = j
-				break
-			}
+		j := i + 1
+		for j < len(rs) && rs[j] != '\n' && !end(j) {
+			j++
 		}
+		if j == len(rs) || rs[j] == '\n' {
+			unclosed[open] = j
+			continue
+		}
+		for k := i; k <= j; k++ {
+			q[k] = true
+		}
+		i = j
 	}
 	for i, r := range rs {
 		if wordRune(r) {
@@ -141,7 +151,7 @@ func tokenize(text string) []tok {
 			rs = append(rs, r)
 		}
 	}
-	quoted := quotedRunes(rs)
+	quoted, code := quotedRunes(rs), codeRunes(rs)
 	var out []tok
 	var cur []rune
 	sent, clause, sentStart := 0, 0, 0
@@ -154,7 +164,7 @@ func tokenize(text string) []tok {
 		if clauseWords[s] {
 			clause++
 		}
-		out = append(out, tok{s: s, quoted: quoted[start], sent: sent, clause: clause, code: codeAround(rs, start, end)})
+		out = append(out, tok{s: s, quoted: quoted[start], sent: sent, clause: clause, code: code[start]})
 		cur = nil
 	}
 	for i, r := range rs {
@@ -193,17 +203,24 @@ func tokenize(text string) []tok {
 	return joinSpelled(out)
 }
 
-// codeAround reports whether the whitespace-separated chunk holding rs[a:b]
-// looks like a path, identifier or number.
-func codeAround(rs []rune, a, b int) bool {
-	for a > 0 && !unicode.IsSpace(rs[a-1]) {
-		a--
+// codeRunes marks every rune of a whitespace-separated chunk that looks like a path,
+// identifier or number.
+func codeRunes(rs []rune) []bool {
+	code := make([]bool, len(rs))
+	for a := 0; a < len(rs); {
+		b := a
+		for b < len(rs) && !unicode.IsSpace(rs[b]) {
+			b++
+		}
+		c := strings.TrimRight(string(rs[a:b]), ".,;:!?)\"'”’`")
+		if strings.ContainsAny(c, "/\\_.=<>{}0123456789") {
+			for i := a; i < b; i++ {
+				code[i] = true
+			}
+		}
+		a = b + 1
 	}
-	for b < len(rs) && !unicode.IsSpace(rs[b]) {
-		b++
-	}
-	c := strings.TrimRight(string(rs[a:b]), ".,;:!?)\"'”’`")
-	return strings.ContainsAny(c, "/\\_.=<>{}0123456789")
+	return code
 }
 
 // unleet reads digits between letters as the letters they imitate: hum4n, h1de.
@@ -221,14 +238,15 @@ func unleet(s string) string {
 func joinSpelled(in []tok) []tok {
 	var out []tok
 	for i := 0; i < len(in); {
-		j, w := i, ""
+		j := i
+		var w strings.Builder
 		for j < len(in) && in[j].sent == in[i].sent && len([]rune(in[j].s)) == 1 {
-			w += in[j].s
+			w.WriteString(in[j].s)
 			j++
 		}
 		if j-i >= 4 {
 			t := in[i]
-			t.s = w
+			t.s = w.String()
 			out = append(out, t)
 			i = j
 		} else {

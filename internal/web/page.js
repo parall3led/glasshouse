@@ -9,7 +9,7 @@
   const SEV = { alarm: ["Alarm", 3], warn: ["Warning", 2], info: ["Note", 1] };
   const sevOf = (s) => (Object.hasOwn(SEV, s) ? s : "info");
 
-  let board, msgs, flags, bySeq, items, also, author, flaggedOnly, redraw = () => {};
+  let board, msgs, flags, bySeq, items, also, unread, author, flaggedOnly, redraw = () => {};
 
   function el(tag, cls, ...kids) {
     const e = document.createElement(tag);
@@ -64,14 +64,15 @@
   const ahead = (m) => board.future_after && validTime(m.t) && m.t > new Date(board.future_after);
   const present = (m) => m.role === "human" && !m.unproven;
   const isHuman = (m) => m.role === "human";
-  const isUnread = (m) => !isHuman(m) && m.seq > board.read_to && !also.has(m.seq);
+  const isUnread = (m) => unread.has(m.seq); // as the audit counts it, so the page and the numbers agree
 
   function show(i) {
     board = boards[i];
     flags = new Map();
     bySeq = new Map();
     items = new Map();
-    also = new Set(board.report.read_also || []); // answered or named by a human one by one
+    also = new Set(board.report.read_also || []); // confirmed or answered by a human one by one
+    unread = new Set(board.report.unread || []);
     author = "";
     flaggedOnly = false;
     msgs = (board.messages || []).map((m) => ({ ...m, t: new Date(m.time), key: m.role + "\n" + m.author }));
@@ -169,8 +170,8 @@
       }
       const text = put(el("p", "body"), m.text), gist = put(el("span", "gist"), [...String(m.text ?? "")].slice(0, 240).join(""));
       text.dir = gist.dir = "auto";
-      li.append(el("details", "", el("summary", "", why, gist, put(el("span", "by"), `${m.author}, message ${b.seq}, ${plural(b.words, "word")}`)),
-        el("div", "open", text, link(b.seq, null, "Back to reading list", "Show it among the other messages"))));
+      li.append(el("details", "", el("summary", "", why, gist, put(el("span", "by"), `${m.author}${m.relayed_by ? ` (typed by ${m.relayed_by})` : ""}, message ${b.seq}, ${plural(b.words, "word")}`)),
+        el("div", "open", text, m.refs && m.refs.length ? put(el("p", "by"), "Refers to " + m.refs.join(", ")) : null, link(b.seq, null, "Back to reading list", "Show it among the other messages"))));
     }
     const all = el("button", "linkish", "Open all");
     all.type = "button";
@@ -244,7 +245,7 @@
 
     const L = lanes();
     const timed = msgs.filter((m) => validTime(m.t));
-    const unread = timed.filter(isUnread);
+    const waiting = timed.filter(isUnread);
     const humans = msgs.filter(present).length;
     chart.setAttribute("aria-label", `Timeline of ${plural(msgs.length, "message")} by ${plural(L.length, "author")}, ${humans} from a human. ` +
       `Use the left and right arrow keys to step through messages and Enter to open one.`);
@@ -277,8 +278,8 @@
       const p = svg(defs, "pattern", { id: "hatch", width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
       svg(p, "line", { x1: 0, y1: 0, x2: 0, y2: 7, class: "hatch" });
 
-      if (unread.length) {
-        const ux = Math.max(left, x(Math.min(...unread.map((m) => +m.t))) - 5);
+      if (waiting.length) {
+        const ux = Math.max(left, x(Math.min(...waiting.map((m) => +m.t))) - 5);
         svg(chart, "rect", { x: ux, y: top, width: right - ux, height: bottom - top, fill: "url(#hatch)" });
       }
 
@@ -381,7 +382,7 @@
     if (msgs.some((m) => isHuman(m) && m.kind === "ack" && !m.hollow)) entry("Human confirmed reading" + unsure, (s) => { svg(s, "rect", { x: 2, y: 2, width: 14, height: 14, class: "m-human" }); svg(s, "path", { d: "M5 9l3 3.5l5 -7", class: "tick" }); });
     entry("Agent", (s) => svg(s, "rect", { x: 7.5, y: 3, width: 3, height: 12, class: "m-agent" }));
     for (const k of ["alarm", "warn", "info"]) if (msgs.some((m) => m.sev === k)) entry(SEV[k][0], (s) => svg(s, "path", { d: "M9 2l5.5 7l-5.5 7l-5.5 -7z", class: "m-" + k }));
-    if (unread.length) entry("Not read by a human", (s) => svg(s, "path", { d: "M-2 8L8 -2M-2 16L16 -2M2 20L20 2M10 20L20 10", class: "hatch" }));
+    if (waiting.length) entry("Not read by a human", (s) => svg(s, "path", { d: "M-2 8L8 -2M-2 16L16 -2M2 20L20 2M10 20L20 10", class: "hatch" }));
 
     if (msgs.some(ahead)) sec.append(el("p", "caution", "Some messages are dated in the future. That stretches this timeline and can make a silence look longer or shorter than it was."));
     sec.append(el("div", "sheet", chart, read), key);

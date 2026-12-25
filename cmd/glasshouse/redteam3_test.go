@@ -9,7 +9,7 @@ import (
 )
 
 // Third red-team round, on the changes after b52334e and on the push hook. Every
-// test here failed when it was written; each shows one problem.
+// test here failed when it was written; each showed one problem, fixed since.
 
 // The printed command signs "Read everything up to #3" with the human's key, although
 // the list never showed message 2, which an agent filed as the human's words.
@@ -86,8 +86,7 @@ func hooked(t *testing.T) (b board, server string) {
 		}
 		b.write("scripts/"+s, string(x))
 	}
-	b.write("go.mod", "module x\n\ngo 1.27\n")
-	b.write("x.go", "package x\n")
+	b.program()
 	b.git("init", "-q", "--bare", "-b", "main", server)
 	b.git("remote", "add", "origin", server)
 	b.post("one")

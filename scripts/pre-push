@@ -14,7 +14,12 @@ repo=$(git rev-parse --show-toplevel)
 # Git points hooks at this repository through variables. They would follow the checks
 # into the copies made below, and into the repositories that the tests create.
 unset $(git rev-parse --local-env-vars)
+# Settings of these scripts, and Go's flags, must not come from whatever the shell holds.
+unset BOARD GLASSHOUSE_BIN GLASSHOUSE_LEDGER PR_BASE BEFORE GOFLAGS BASH_ENV CDPATH
+# "git replace" and grafts show one thing here while Git sends another.
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
 cd "$repo"
+git worktree prune # copies of an earlier run that was killed
 
 tmp=$(mktemp -d)
 cleanup() {

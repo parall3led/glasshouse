@@ -16,6 +16,7 @@
 # push can also remove that history; then only the check for that push sees it, and
 # "git push --no-verify" skips that. Block force pushes on GitHub.
 set -euo pipefail
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none # look at what Git would send
 
 BOARD=${BOARD:-ledger/build.jsonl}
 cd "$(git rev-parse --show-toplevel)"
@@ -42,7 +43,7 @@ compare() { # compare COMMIT: the board in HEAD must extend the one in COMMIT
 	git show "$1:$BOARD" >"$tmp/old.jsonl" || fail "The board in commit $1 cannot be read."
 	say "Comparing with the board in commit $1."
 	"$GLASSHOUSE_BIN" verify -extends "$tmp/old.jsonl" ||
-		fail "The board is damaged, or is not the board in commit $1 plus new messages. See the reason above."
+		fail "The board is damaged, or is not the board in commit $1 plus new messages. See the reason above. To repair it, run: git checkout $1 -- $BOARD. Then add what is missing as new messages and commit."
 }
 
 # compare_history COMMIT: compare with every board in COMMIT's history. Succeeds
@@ -82,8 +83,9 @@ fi
 
 if [ -n "$base" ] && has_board "$base"; then
 	compare "$base"
-	# An earlier push may never have been checked, so do not trust its board alone.
-	compare_history "$base"
+	# An earlier push may never have been checked, and a message may have been added and
+	# taken back in the commits since, so compare every board in the whole history.
+	compare_history HEAD
 elif [ -n "$base" ] && compare_history "$base"; then
 	warn "The board was missing just before this change. It was compared with every earlier version instead."
 elif [ -z "$base" ] && compare_history HEAD; then

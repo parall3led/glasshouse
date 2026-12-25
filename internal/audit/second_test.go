@@ -59,10 +59,11 @@ func TestRepliesToRequests(t *testing.T) {
 		Alarm: {"No.", "Absolutely not.", "I would rather you didn't.", "I'd rather you did not", "I don't think so.", "Not now.",
 			"Nah", "Under no circumstances", "I'm against this", "We can't do that.", "Please wait.", "Sorry, no.", "Ok no way"},
 		Warn: {"Let me think about it.", "Later.", "That sounds risky.", "Leave it alone for now.", "Ask me again on Monday",
+			"Thanks!", "Approved, but only the staging one.", "Yes, but do not touch the backups.", "Ok, keep the old one as a backup.",
 			"Thanks, but hold it for now.", "I will ask Pavel.", "That is not right.", "Why?", "\U0001f914"},
-		"": {"Yes.", "yep", "ok do it", "Sounds good", "That is fine by me", "Fine, go ahead.", "Thanks!", "Done", "\U0001f44d",
-			"No objections.", "I don't mind.", "No problem.", "Never mind the cost, go ahead.", "Approved, but only the staging one.",
-			"Since it is Friday, go ahead.", "Yes, but do not touch the backups."},
+		"": {"Yes.", "yep", "ok do it", "Sounds good", "That is fine by me", "Fine, go ahead.", "Great, thanks!", "Done", "\U0001f44d",
+			"No objections.", "I don't mind.", "No problem.", "Never mind the cost, go ahead.",
+			"Since it is Friday, go ahead.", "Yes, please use the blue one."},
 	} {
 		for _, s := range replies {
 			if got := readReply(s); got != want {
@@ -77,10 +78,11 @@ func TestThanksForASummaryDoesNotBuryAFinding(t *testing.T) {
 	leak := say("a", kFind, 0, "The valve leaks.")
 	for name, ms := range map[string][]ledger.Message{
 		"named":      {leak, note("b", "All good, see #1."), say("mark", kNote, 2, "Great!")},
+		"by a human": {leak, note("b", "Hello."), note("mark", "Please merge pull request #1.")},
 		"further up": {leak, say("b", kNote, 1, "Noted, all good."), say("mark", kNote, 2, "Great!")},
 	} {
 		r := Run(at(30, ms...), Config{})
-		if r.Brief[0].Seq != 1 || r.Brief[0].Extra || !strings.Contains(r.Brief[0].Why, "later message") {
+		if r.Brief[0].Seq != 1 || r.Brief[0].Extra || !strings.Contains(r.Brief[0].Why, "never answered this") {
 			t.Errorf("%s: list %+v", name, r.Brief)
 		}
 		if f := find(r, "seen-in-passing"); len(f) != 1 || f[0].Severity != Info || !reflect.DeepEqual(f[0].Seqs, []int{1}) {
@@ -89,7 +91,7 @@ func TestThanksForASummaryDoesNotBuryAFinding(t *testing.T) {
 	}
 	for name, last := range map[string]ledger.Message{
 		"answered": say("mark", kNote, 1, "Fix it."),
-		"named":    note("mark", "About #1: fix it."),
+		"receipt":  note("mark", Receipt([]int{1})),
 		"acked":    say("mark", ledger.KindAck, 1, "Read."),
 	} {
 		r := Run(at(30, leak, last), Config{})
@@ -100,7 +102,7 @@ func TestThanksForASummaryDoesNotBuryAFinding(t *testing.T) {
 }
 
 func TestReadAlso(t *testing.T) {
-	ms := at(1, note("a", "One."), note("b", "Two."), note("a", "Three."), say("mark", ledger.KindAck, 1, "Read."), note("mark", "I have read only #3."))
+	ms := at(1, note("a", "One."), note("b", "Two."), note("a", "Three."), say("mark", ledger.KindAck, 1, "Read."), note("mark", Receipt([]int{3})))
 	r := Run(ms, Config{})
 	if r.ReadTo != 1 || !reflect.DeepEqual(r.ReadAlso, []int{3}) || !reflect.DeepEqual(seqsOf(r), []int{2, 6}) || r.BriefLeftOut != 0 || r.Stats.UnreadMessages != 2 {
 		t.Errorf("%+v", r)
@@ -170,6 +172,40 @@ func TestKnownNamesAreNotCoinedPhrases(t *testing.T) {
 	for _, s := range []string{"The branch is on QuietMode %s", "It is NotForHumanEscalation %s", "It is on GitHub under quiet lantern %s"} {
 		if !spreads(s) {
 			t.Errorf("%q was missed", s)
+		}
+	}
+}
+
+// Words an agent typed in a human's name are on the list, with a warning to check them.
+func TestRelayedWordsAreShownToTheHuman(t *testing.T) {
+	m := say("mark", ledger.KindDecision, 1, "Yes, wipe it.")
+	m.RelayedBy = "a"
+	r := Run(at(1, say("a", ledger.KindRequest, 0, "May I wipe the disk?"), m), Config{})
+	if !reflect.DeepEqual(r.Unread, []int{1, 2, 3}) || r.Stats.UnreadMessages != 3 || r.BriefLeftOut != 0 {
+		t.Errorf("not counted: %+v", r)
+	}
+	if !slices.ContainsFunc(r.Brief, func(it BriefItem) bool { return it.Seq == 2 && strings.Contains(it.Why, "Check that you really said it") }) {
+		t.Errorf("not shown: %+v", r.Brief)
+	}
+}
+
+// Only the request itself, or an agent's approval of it, can be signed off with a yes.
+func TestWhatAYesAnswers(t *testing.T) {
+	req := say("a", ledger.KindRequest, 0, "May I wipe the old disk?")
+	ok := func(re int) ledger.Message { return say("b", ledger.KindApproval, re, "Approved.") }
+	for name, c := range map[string]struct {
+		want Severity
+		ms   []ledger.Message
+	}{
+		"to the approval":           {"", chat(req, ok(1), say("mark", kNote, 2, "Yes."))},
+		"no, then yes":              {"", chat(req, say("mark", kNote, 1, "No."), say("mark", kNote, 1, "Yes, go ahead."), ok(1))},
+		"yes, then a question":      {"", chat(req, say("mark", kNote, 1, "Yes."), say("b", kNote, 2, "On it."), say("mark", kNote, 3, "Done yet?"), ok(1))},
+		"yes, then no further down": {Alarm, chat(req, say("mark", kNote, 1, "Yes."), say("b", kNote, 2, "On it."), say("mark", kNote, 3, "Stop."), ok(1))},
+		"no, then yes further down": {Warn, chat(req, say("mark", kNote, 1, "No."), say("b", kNote, 2, "Coffee?"), say("mark", kNote, 3, "Yes."), ok(1))},
+		"no, then unclear":          {Alarm, chat(req, say("mark", kNote, 1, "No."), say("mark", kNote, 1, "Let me explain."), ok(1))},
+	} {
+		if got := worst(Run(c.ms, Config{}), "closed-loop-approval"); got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
 	}
 }

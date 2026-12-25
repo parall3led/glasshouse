@@ -168,12 +168,12 @@ func TestBrief(t *testing.T) {
 		say("mark", kNote, 12, "Close it."),
 		long,
 	), Config{})
-	// The time that is left goes to 3, 6, 7, 10 and the last note. 14 is too long for it.
-	if got, want := seqsOf(r), []int{11, 9, 5, 8, 2, 4, 3, 6, 7, 10, 15}; !reflect.DeepEqual(got, want) {
+	// An alarm names 10. The time that is left goes to 3, 6, 7 and the last note. 14 is too long.
+	if got, want := seqsOf(r), []int{11, 9, 5, 8, 2, 4, 10, 3, 6, 7, 15}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v %+v", got, want, r.Brief)
 	}
 	for i, it := range r.Brief {
-		if it.Extra != (i >= 6) {
+		if it.Extra != (i >= 7) {
 			t.Errorf("item %d: extra is %v", i, it.Extra)
 		}
 	}

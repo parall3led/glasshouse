@@ -10,7 +10,7 @@ import (
 )
 
 // Third red-team round, on the changes after b52334e. Every test here failed when it
-// was written; each shows one problem.
+// was written; each showed one problem, fixed since.
 
 // Refusals that pass for a plain yes. They were chosen to break the rule after
 // reading it, so their number says nothing about how often this happens.

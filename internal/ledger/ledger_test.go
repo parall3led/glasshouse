@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -307,7 +308,7 @@ func TestLinksShareOneLock(t *testing.T) {
 
 func TestHeldLockGivesUp(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "l.jsonl")
-	held, err := lock(path + ".lock")
+	unlock, err := lock(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +319,7 @@ func TestHeldLockGivesUp(t *testing.T) {
 	if _, err := Append(path, m); err == nil || !strings.Contains(err.Error(), "has held") {
 		t.Errorf("got %v", err)
 	}
-	held.Close()
+	unlock()
 	if _, err := Append(path, m); err != nil {
 		t.Error(err)
 	}
@@ -352,5 +353,39 @@ func TestManyWritersStartOneBoard(t *testing.T) {
 		if msgs, ps, err := VerifyFile(path); err != nil || len(ps) > 0 || len(msgs) != 16 {
 			t.Fatalf("%d messages, problems %v, error %v", len(msgs), ps, err)
 		}
+	}
+}
+
+// The limit is for a program that sits on the lock, not for a long queue of posts.
+func TestALongQueueDoesNotGiveUp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "l.jsonl")
+	m := Message{Author: "a", Role: Agent, Kind: KindNote, Text: "x"}
+	if _, err := Append(path, m); err != nil {
+		t.Fatal(err)
+	}
+	old := lockWait
+	lockWait = 200 * time.Millisecond
+	defer func() { lockWait = old }()
+	unlock, err := lock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() { _, err := Append(path, m); done <- err }()
+	for range 8 { // the ledger grows while the lock is taken, for longer than the limit
+		time.Sleep(60 * time.Millisecond)
+		msgs, _ := Load(path)
+		next, _ := Next(msgs, m, nil)
+		b, _ := json.Marshal(next)
+		if err := appendLine(path, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if msgs, ps, _ := VerifyFile(path); len(ps) > 0 || len(msgs) != 10 {
+		t.Errorf("%d messages, problems %v", len(msgs), ps)
 	}
 }
