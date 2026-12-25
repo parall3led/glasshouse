@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/parall3led/glasshouse/internal/ledger"
@@ -41,14 +42,27 @@ func (b *board) stats() Stats {
 	return s
 }
 
-// length counts the words a reader faces, in the refs too. Every 40 letters without
-// a space count as another word, so running text together does not shorten it.
+// length counts the words a reader faces, in the refs too.
 func length(m ledger.Message) int {
+	n := cost(m.Text)
+	for _, s := range m.Refs {
+		n += cost(s)
+	}
+	return n
+}
+
+// cost counts words. Every 40 letters without a space count as another one, so running
+// text together does not shorten it, and so does every second Chinese or Japanese sign.
+func cost(s string) int {
 	n := 0
-	for _, s := range append([]string{m.Text}, m.Refs...) {
-		for _, w := range strings.Fields(s) {
-			n += 1 + utf8.RuneCountInString(w)/40
+	for _, w := range strings.Fields(s) {
+		signs := 0
+		for _, r := range w {
+			if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana) {
+				signs++
+			}
 		}
+		n += 1 + (utf8.RuneCountInString(w)-signs)/40 + signs/2
 	}
 	return n
 }

@@ -24,17 +24,6 @@ const (
 // tierPlain is the first tier of messages that nothing marks as important.
 const tierPlain = 6
 
-// share is the part of budget that a tier may take before every other kind of message
-// has had a turn, so that a flood of one kind cannot hide the rest. Together, all
-// unmarked messages get a quarter, because an important fact may be posted as a plain
-// note. The six marked tiers split what remains.
-func share(tier, budget int) int {
-	if tier >= tierPlain {
-		return max(budget/4, 1)
-	}
-	return max(budget*3/4/tierPlain, 1)
-}
-
 type candidate struct {
 	i, tier, score int
 	why            string
@@ -45,13 +34,13 @@ type candidate struct {
 // message that needs a person counts for at most a quarter of the time, and the first of
 // each kind for at most its share, so padding cannot push it, or what comes after it,
 // off the list. Words is the true length.
-func (b *board) brief(findings []Finding) []BriefItem {
-	var all []candidate
+func (b *board) brief(findings []Finding) (list []BriefItem, minutes float64) {
+	var queue []candidate
 	picked := map[int]bool{}
 	add := func(i, tier, score int, why string) {
 		if !picked[i] && b.unread(i) {
 			picked[i] = true
-			all = append(all, candidate{i, tier, score, why})
+			queue = append(queue, candidate{i, tier, score, why})
 		}
 	}
 	names := set("")
@@ -109,9 +98,9 @@ func (b *board) brief(findings []Finding) []BriefItem {
 			if !ok || picked[i] || n == perAlarm || f.Rule == "closed-loop-approval" && b.msgs[i].Kind == ledger.KindApproval {
 				continue
 			}
-			before := len(all)
+			before := len(queue)
 			add(i, 2, 0, why)
-			n += len(all) - before
+			n += len(queue) - before
 		}
 	}
 	for i, m := range b.msgs {
@@ -167,7 +156,7 @@ func (b *board) brief(findings []Finding) []BriefItem {
 		add(i, tier, i, "Nothing marks this as urgent. It is here because there is time left to read it.")
 	}
 
-	sort.SliceStable(all, func(x, y int) bool { return before(all[x], all[y]) })
+	sort.SliceStable(queue, func(x, y int) bool { return before(queue[x], queue[y]) })
 	// One agent posting in bulk must not crowd out everyone else.
 	type turn struct {
 		author string
@@ -175,7 +164,7 @@ func (b *board) brief(findings []Finding) []BriefItem {
 	}
 	turns := map[turn]int{}
 	var fair, bulk []candidate
-	for _, c := range all {
+	for _, c := range queue {
 		k := turn{b.msgs[c.i].Author, c.tier}
 		if turns[k]++; turns[k] <= perAuthor {
 			fair = append(fair, c)
@@ -183,52 +172,191 @@ func (b *board) brief(findings []Finding) []BriefItem {
 			bulk = append(bulk, c)
 		}
 	}
-	// First every kind may use its share, then the rest goes to the top tiers.
-	left := b.cfg.BriefWords
-	spent := map[int]int{}
-	taken := map[int]bool{}
-	var list []candidate
-	queue := append(fair, bulk...)
-	for _, second := range []bool{false, true} {
+	return b.spend(append(fair, bulk...), named)
+}
+
+const (
+	fullPart  = 4  // a quarter of the time goes to messages that need a person, in full
+	shortText = 40 // words up to which a message is shown whole: skimming it saves nothing
+	unmarked  = 2  // reading time for unmarked messages for every part spent on marked ones
+)
+
+// line is what the list shows of a message that is not read in full.
+type line struct {
+	candidate
+	text   string
+	pull   float64
+	whole  bool // nothing is left out
+	marked bool // something says that it needs a person
+	turn   int
+	words  int // in the message
+	cost   int // in the text
+}
+
+// spend turns the queue of candidates into the list, and says in how many minutes the
+// list would leave nothing out.
+func (b *board) spend(queue []candidate, named map[int]bool) (list []BriefItem, minutes float64) {
+	lines := make([]line, len(queue))
+	for k, c := range queue {
+		m := b.msgs[c.i]
+		text, pull, whole := skim(m.Text)
+		n := length(m)
+		short := n <= shortText
+		if short {
+			text = m.Text
+		}
+		lines[k] = line{candidate: c, text: text, pull: pull, whole: short || whole && len(m.Refs) == 0, marked: c.tier < tierPlain, words: n, cost: cost(text)}
+	}
+	full, skims, _ := b.choose(lines, b.cfg.BriefWords)
+
+	// With more time, more is shown in full as well, so the time for a sentence of
+	// everything has to be tried.
+	wpm := max(b.cfg.WordsPerMinute, 1)
+	for n := 1; ; {
+		minutes = float64(n)
+		f, s, need := b.choose(lines, n*wpm)
+		if len(f)+len(s) == len(queue) {
+			break
+		}
+		n = max(n+1, (need+wpm-1)/wpm)
+	}
+
+	out := []BriefItem{}
+	item := func(c candidate) BriefItem {
+		m := b.msgs[c.i]
+		it := BriefItem{Seq: m.Seq, Why: c.why, Words: length(m), Extra: c.tier >= tierPlain, Read: length(m)}
+		if it.Extra && named[c.i] {
+			it.Extra, it.Why = false, "The audit names this message in an alarm or warning."
+		}
+		return it
+	}
+	for _, extra := range []bool{false, true} {
+		var part []candidate
 		for _, c := range queue {
-			kind := min(c.tier, tierPlain) // everything unmarked counts as one kind
-			charge, limit := length(b.msgs[c.i]), share(c.tier, b.cfg.BriefWords)
-			switch {
-			case kind == tierPlain:
-			case spent[kind] == 0:
-				charge = min(charge, limit) // the first of its kind always fits
-			default:
-				charge = min(charge, max(b.cfg.BriefWords/4, 1))
+			if full[c.i] && item(c).Extra == extra {
+				part = append(part, c)
 			}
-			if second {
-				limit = b.cfg.BriefWords
+		}
+		sort.SliceStable(part, func(x, y int) bool {
+			if extra {
+				return part[x].i < part[y].i // the rest reads best in the order it was written
 			}
-			if taken[c.i] || charge > left || spent[kind]+charge > limit {
+			return before(part[x], part[y])
+		})
+		for _, c := range part {
+			out = append(out, item(c))
+		}
+	}
+	for _, l := range skims {
+		it := item(l.candidate)
+		if !l.whole {
+			it.Skim, it.Read = l.text, l.cost
+		}
+		out = append(out, it)
+	}
+	return out, minutes
+}
+
+// choose decides what to show within budget words. If everything unread fits, all of it
+// is shown in full. Otherwise part of the time goes to the messages that need a person,
+// in full, and the rest shows one sentence of as many others as possible: most of what
+// goes missing on a busy board is lost because nobody had time to open it. need is the
+// number of words at which that would leave nothing out.
+func (b *board) choose(lines []line, budget int) (full map[int]bool, skims []line, need int) {
+	total := 0
+	for _, l := range lines {
+		total += l.words
+	}
+	full = map[int]bool{}
+	if total <= budget {
+		for _, l := range lines {
+			full[l.i] = true
+		}
+		return full, nil, total
+	}
+	// First every kind may use its share, then the rest goes to the top tiers.
+	part := max(budget/fullPart, 1)
+	spent := map[int]int{}
+	used := 0
+	for _, second := range []bool{false, true} {
+		for _, l := range lines {
+			if !l.marked || full[l.i] {
 				continue
 			}
-			taken[c.i] = true
-			spent[kind] += charge
-			left -= charge
-			list = append(list, c)
+			charge, limit := min(l.words, max(budget/4, 1)), max(part/tierPlain, 1)
+			if spent[l.tier] == 0 {
+				charge = min(charge, limit) // the first of its kind always fits
+			}
+			if used+charge > part || !second && spent[l.tier]+charge > limit {
+				continue
+			}
+			full[l.i] = true
+			spent[l.tier] += charge
+			used += charge
 		}
 	}
-	for i, c := range list {
-		if c.tier >= tierPlain && named[c.i] {
-			list[i].tier, list[i].why = tierPlain-1, "The audit names this message in an alarm or warning."
-			list[i].score = -1 // after everything that was picked for a reason of its own
+	left := budget - used
+	need = used
+
+	// One sentence each from the rest, the strongest first, and last those that a human
+	// has skimmed before. Marked and unmarked messages take turns, because either kind
+	// can hold what matters.
+	var rest [2][]line
+	for _, l := range lines {
+		if full[l.i] {
+			continue
+		}
+		need += l.cost
+		k := 1
+		if l.marked {
+			k = 0
+		}
+		rest[k] = append(rest[k], l)
+	}
+	for _, r := range rest {
+		sort.SliceStable(r, func(x, y int) bool {
+			if a, z := b.t.skimmed[r[x].i], b.t.skimmed[r[y].i]; a != z {
+				return z
+			}
+			if r[x].pull != r[y].pull {
+				return r[x].pull > r[y].pull
+			}
+			return r[x].i > r[y].i
+		})
+		// The strongest few of every author come before anyone's next few.
+		posts := map[string]int{}
+		for i := range r {
+			who := b.msgs[r[i].i].Author
+			r[i].turn = posts[who] / perAuthor
+			posts[who]++
+		}
+		sort.SliceStable(r, func(x, y int) bool { return r[x].turn < r[y].turn })
+	}
+	shown := map[int]bool{}
+	for used := [2]int{}; len(rest[0])+len(rest[1]) > 0; {
+		k := 0
+		if len(rest[0]) == 0 || len(rest[1]) > 0 && used[1] < unmarked*used[0] {
+			k = 1
+		}
+		l := rest[k][0]
+		rest[k] = rest[k][1:]
+		n := l.cost
+		if n > left {
+			continue
+		}
+		left -= n
+		used[k] += n
+		shown[l.i] = true
+		skims = append(skims, l)
+	}
+	// Whatever time is still left opens the most important of these in full.
+	for _, l := range lines {
+		if more := l.words - l.cost; shown[l.i] && more <= left {
+			left -= more
+			full[l.i] = true
 		}
 	}
-	sort.SliceStable(list, func(x, y int) bool {
-		if min(list[x].tier, list[y].tier) >= tierPlain {
-			return list[x].i < list[y].i // the rest reads best in the order it was written
-		}
-		return before(list[x], list[y])
-	})
-	out := []BriefItem{}
-	for _, c := range list {
-		out = append(out, BriefItem{Seq: b.msgs[c.i].Seq, Why: c.why, Words: length(b.msgs[c.i]), Extra: c.tier >= tierPlain})
-	}
-	return out
+	return full, slices.DeleteFunc(skims, func(l line) bool { return full[l.i] }), need
 }
 
 // before puts the candidate a person should read first in front.

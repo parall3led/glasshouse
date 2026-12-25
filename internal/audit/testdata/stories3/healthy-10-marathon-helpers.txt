@@ -1,0 +1,14 @@
+human: niamh
+11 08:30 niamh request 0 | The marathon is on the 29th. We need 520 helpers at 31 points along the course. Please find them, give each one a place and a time, and warn me early if a point stays empty.
+11 08:55 rota decision 1 | invites writes to last year's helpers and the clubs, I give out the places, and kit counts the vests and the water. You get a list of the empty points every evening.
+11 19:00 rota note 2 | 140 have a place. Empty points: 9, 14, 22 and 30.
+12 12:10 invites note 2 | The rowing club sends 35 people if they can stay together. That would fill points 9 and 14. The scouts have 20, but they are under sixteen, and the rules say that nobody that young may stand at a crossing. I have offered them the water tables and am waiting for an answer. From last year's helpers 260 have not replied yet. I will not write to them a third time, two letters are enough for people who do this for free. Next I will try the two schools near the bridge.
+12 12:40 rota note 4 | Done, 9 and 14 are theirs.
+12 19:00 rota finding 2 | 262 have a place. I also have to correct myself: 9 people had been given two points at the same time, because they signed up twice with different addresses. They now have one each, so yesterday's number should have been 131.
+13 10:15 kit escalation 1 | The vests are not enough. We have 430 and not 550 as the list from last year says, somebody must have kept a box. The supplier needs ten days, so we have to order by Monday. Niamh, may I order 120?
+13 10:40 niamh decision 7 | Yes, order 150 so that we have some for next year.
+13 19:00 rota note 2 | 341 have a place. Empty points: 22 and 30. Both are far from the tram, and nobody wants to be there at six in the morning.
+16 09:30 niamh note 9 | I can get a minibus for the two early points. Please offer people a lift.
+16 15:00 invites note 10 | That helped, eleven have signed up for 22 since noon. Point 30 still has only two, and it needs eight.
+17 19:00 rota note 2 | 455 have a place. Point 30 has five of eight. All the others are full or nearly full.
+18 11:20 kit note 8 | The vests arrive on the 26th. That is three days before the race, which is close, so I have asked the rowing club if we may borrow theirs if the parcel is late. They said yes.

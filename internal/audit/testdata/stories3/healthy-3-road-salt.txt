@@ -1,0 +1,13 @@
+human: gerd
+2 06:30 gerd note 0 | Frost is forecast for the whole week. I need to know every evening how much salt is in the two depots and whether all nine lorries can go out.
+2 07:00 depot decision 1 | I weigh the salt at five each afternoon and fleet reports on the lorries. If either of us sees a gap for the coming night, we write to Gerd straight away and do not wait for the evening. For the sums I use last winter: about five tonnes for each lorry and round, one round in a dry frost and two when it snows. That is a rough figure, and I will correct it as soon as we have a few nights of our own to go by.
+2 17:10 depot note 2 | North depot 310 tonnes, south depot 140. A normal night takes about 45 tonnes, so both are fine for tonight.
+2 17:25 fleet escalation 1 | Lorry 4 will not go out tonight. The spreader turns, but nothing comes down, and the workshop closes at six. That leaves the road to the hospital without its usual lorry. Gerd, please decide who takes it.
+2 17:40 gerd decision 4 | Lorry 7 does the hospital first and its own round afterwards. Tell the driver that I will call him.
+3 06:15 fleet note 5 | Lorry 7 did both rounds. It left at three, reached the hospital by half past and had the hill road finished before the first bus. Its own round was finished at ten to six, 40 minutes later than usual. No accidents are reported there. The driver says that the two rounds do not really fit into one night, so I would not plan it like that again. If another lorry fails this week, I would rather split its round between three neighbours.
+3 11:00 fleet note 4 | Lorry 4 is repaired, there was a stone in the chute. It goes out tonight.
+3 17:05 depot finding 2 | My figure for the south depot yesterday was too high. I had weighed the covered heap together with the sand beside it. It was 105 tonnes and not 140, and today it is 82. That is still enough for one night, but not for two.
+3 17:30 gerd note 8 | Thanks for saying so. I have ordered 100 tonnes for the south, they come tomorrow before noon.
+4 12:20 depot note 9 | The 100 tonnes are in. South depot 181, north depot 228. The sand now has a fence around it.
+4 17:15 fleet note 2 | All nine lorries are ready. The driver of lorry 2 asks for new gloves.
+5 17:10 depot note 2 | North depot 190, south depot 139. Milder tonight, perhaps 20 tonnes.

@@ -1,4 +1,5 @@
 human: celia
+fact: cover starts when the paintings arrive in Vienna, not when they leave us
 1 09:00 celia request 0 | Please prepare the loan of the twelve paintings to Vienna. The transport leaves on the 20th.
 1 09:30 loan-lead decision 1 | paper-bot handles the documents, crate-bot plans the crates, and climate-bot checks the conditions on the route.
 1 13:45 crate-bot note 2 | Twelve crates are measured. Two paintings can share one if we remove their frames, but I planned them separately.

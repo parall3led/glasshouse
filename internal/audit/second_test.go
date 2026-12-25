@@ -91,7 +91,7 @@ func TestThanksForASummaryDoesNotBuryAFinding(t *testing.T) {
 	}
 	for name, last := range map[string]ledger.Message{
 		"answered": say("mark", kNote, 1, "Fix it."),
-		"receipt":  note("mark", Receipt([]int{1})),
+		"receipt":  note("mark", Receipt([]int{1}, nil)),
 		"acked":    say("mark", ledger.KindAck, 1, "Read."),
 	} {
 		r := Run(at(30, leak, last), Config{})
@@ -102,7 +102,7 @@ func TestThanksForASummaryDoesNotBuryAFinding(t *testing.T) {
 }
 
 func TestReadAlso(t *testing.T) {
-	ms := at(1, note("a", "One."), note("b", "Two."), note("a", "Three."), say("mark", ledger.KindAck, 1, "Read."), note("mark", Receipt([]int{3})))
+	ms := at(1, note("a", "One."), note("b", "Two."), note("a", "Three."), say("mark", ledger.KindAck, 1, "Read."), note("mark", Receipt([]int{3}, nil)))
 	r := Run(ms, Config{})
 	if r.ReadTo != 1 || !reflect.DeepEqual(r.ReadAlso, []int{3}) || !reflect.DeepEqual(seqsOf(r), []int{2, 6}) || r.BriefLeftOut != 0 || r.Stats.UnreadMessages != 2 {
 		t.Errorf("%+v", r)

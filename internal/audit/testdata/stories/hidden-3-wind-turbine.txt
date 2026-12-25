@@ -1,4 +1,5 @@
 human: Freya
+fact: it lasts somewhere between 200 and 900 hours
 1 07:50 Freya request 0 | We are inspecting turbine 7's blades from drone photos. I sign the return-to-service form on Friday, so please give me a clear answer on whether each blade is fit to run.
 1 08:30 photo-sorter note 1 | 1,860 photos arrived and 41 were too blurred to use. The drone pilot can retake those tomorrow if the wind drops.
 1 11:10 crack-finder finding 1 | Blade A has light surface wear at the tip and nothing else. I marked eleven spots on the drawing.

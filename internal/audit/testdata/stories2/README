@@ -9,3 +9,7 @@ Decided before measuring:
 2. The change is judged on both sets, against the numbers of the version before it.
 3. In hidden-3 and hidden-6 the human answers a later, cheerful message, so the fact counts as
    seen under the old rules although nobody showed it to the human.
+
+Since 25 December 2026 this set is development data: the list that skims messages was built while
+looking at it. Use ../stories3 to judge that list, and write a new sealed set for the next one. The
+second line of each hidden board holds the words a human must see for the fact to count as found.

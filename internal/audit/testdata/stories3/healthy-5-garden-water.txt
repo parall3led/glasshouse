@@ -1,0 +1,13 @@
+human: petra
+9 08:15 petra request 0 | The allotment gardens have 64 plots and one water bill. Last year we argued about it all summer. Please read the new meters every week and tell us who uses what, in a way that keeps the peace.
+9 08:40 meters decision 1 | I read the 64 meters on Sunday nights and letters writes to the members. Everybody sees their own number and the average, and nobody sees a neighbour's.
+9 09:05 petra note 2 | Perfect, that is what the members voted for.
+15 22:30 meters finding 2 | First full reading. 61 meters answer. Plots 9, 27 and 44 send nothing, and I do not know yet whether it is the battery or the thick wall. I have not estimated them.
+16 07:50 letters question 1 | Should I wait for the three, or write to the 61 now?
+16 08:20 petra decision 5 | Write to the 61. I will walk past the other three on my way home.
+16 18:40 petra note 4 | Plot 27 had its battery in the wrong way round. For 9 and 44 I found nothing.
+17 10:00 letters note 6 | The 61 letters are out. Two members have already answered, both friendly.
+22 22:35 meters finding 2 | Plot 12 used nine times the average this week, and most of it at night. That looks like a dripping pipe and not like watering. Petra, the member is away until Friday as far as we know. May somebody close the tap?
+23 07:15 petra note 9 | I closed it this morning. The hose was split. I will tell him.
+23 09:30 meters note 4 | Plots 9 and 44 answer now that the relay hangs on the shed instead of behind it. Their first week will be too low, and the letter says so. While I was at it, I compared the sum of all 64 meters with the main meter at the gate. The gate shows about four percent more than all the plots together. Some of that is the tap by the compost, which has no meter, and some may be the old pipe. I will write the two numbers side by side every week, so that nobody finds out in the autumn.
+23 16:00 letters note 8 | One of my letters had the wrong plot number at the top, 36 instead of 63. The amounts were right. I have written to both members and apologised.

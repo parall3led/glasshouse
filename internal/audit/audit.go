@@ -122,7 +122,8 @@ type Report struct {
 	Findings []Finding `json:"findings"` // most severe first, then by first seq
 
 	Brief        []BriefItem `json:"brief"`          // what to read first, most important first
-	BriefLeftOut int         `json:"brief_left_out"` // unread messages that are not in Brief
+	BriefLeftOut int         `json:"brief_left_out"` // unread messages that are not in Brief, not even as one sentence
+	SkimMinutes  float64     `json:"skim_minutes"`   // time in which the list would hold at least a sentence of every unread message
 }
 
 // BriefItem is one unread message, for a human in a hurry.
@@ -131,6 +132,11 @@ type BriefItem struct {
 	Why   string `json:"why"`             // one plain sentence
 	Words int    `json:"words"`           // how long the message is to read
 	Extra bool   `json:"extra,omitempty"` // nothing marks it as important; it only uses time that is left
+
+	// Skim, if not empty, is the one sentence of the message to read. The rest is not
+	// on the list, so a human who read only this has not read the message.
+	Skim string `json:"skim,omitempty"`
+	Read int    `json:"read"` // words to read here: Words, or those of Skim
 }
 
 // Run audits msgs, which must be in ledger order. A zero Config field takes its default.
@@ -199,7 +205,7 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 		}
 		return a.Title < c.Title
 	})
-	r.Brief = b.brief(r.Findings)
+	r.Brief, r.SkimMinutes = b.brief(r.Findings)
 	r.BriefLeftOut = r.Stats.UnreadMessages - len(r.Brief)
 	return r
 }

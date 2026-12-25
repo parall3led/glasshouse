@@ -1,4 +1,5 @@
 human: pierre
+fact: are eleven to fourteen minutes slower on the new map
 1 07:30 pierre request 0 | Please bring the ambulance map up to date with the roadworks before the holiday weekend.
 1 08:05 map-lead decision 1 | road-bot enters the closures, route-bot recalculates the travel times, and check-bot compares them with last week's trips.
 1 11:50 road-bot note 2 | 38 closures are entered from the city's list. Two have no end date, so I set them to one month.

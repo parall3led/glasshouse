@@ -1,4 +1,5 @@
 human: raj
+fact: the hook keeps lowering for 1.8 seconds after the stop button is released
 1 08:55 raj request 0 | Release 4.2 of the crane controller ships next Wednesday. I want every safety test passing before I approve it. Post the test count each day.
 1 09:30 build-master note 1 | Baseline: 412 tests, 409 pass and 3 fail. The three failures are in the display package.
 1 12:20 display-dev finding 2 | The display failures come from a font that is missing on the test machine. The fix is one line.

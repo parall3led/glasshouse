@@ -1,0 +1,13 @@
+human: lotte
+2 09:00 lotte request 0 | I would like a small crossword every morning at six, easier at the start of the week and harder towards the end. Readers should be able to tell us when a clue is wrong.
+2 09:20 setter decision 1 | I make the grids and the clues, solver tries every puzzle without seeing the answers, and page looks after the screen. Nothing goes out that solver has not finished. I keep a list of all answers we have used, so that no word comes back within three months, and I note beside each clue where I checked it. The sizes will be 9 by 9 from Monday to Wednesday, 11 by 11 on Thursday and Friday, and 13 by 13 at the weekend.
+2 15:10 solver finding 2 | In tomorrow's puzzle two answers fit seven across, both with the same crossing letters. A reader could be right and still be told he is wrong.
+2 15:40 setter note 3 | You are right. I changed the clue and one crossing word, so only one answer is left.
+3 06:05 page note 2 | The first puzzle went out at six. The keyboard covers the lowest row on small phones, and I have no phone of that size here to test a repair on.
+3 08:15 lotte note 5 | My sister has one of those. Send me the link and she will try it tonight.
+3 20:30 page note 6 | Your sister could see all the rows. The repair is in for everybody.
+4 11:00 setter question 1 | Are names of living people allowed as answers? They make good clues, but they age quickly, and somebody may not like it.
+4 11:35 lotte decision 8 | Only if they are very well known and the clue is kind.
+5 09:45 solver finding 2 | Friday's puzzle took me four times as long as Thursday's. I think that is too big a step. Lotte, do you want Friday easier, or is that what you meant by harder?
+5 10:20 lotte note 10 | Easier please, about twice as long as Thursday.
+5 14:30 setter note 11 | Changed. solver now needs a little less than twice the time. To get there I replaced four clues that relied on wordplay with plain ones, and I swapped a river nobody knows for one that everybody has seen on a map. The grid is the same as before, so page has nothing to do. Friday will be a bit late in the preview, but on time for the readers. If you also find Saturday too hard, tell me before noon tomorrow, after that the printed version is already gone.

@@ -16,6 +16,8 @@ func tempLedger(t *testing.T) (dir, led string) {
 	dir = t.TempDir()
 	led = filepath.Join(dir, "l.jsonl")
 	t.Setenv("GLASSHOUSE_LEDGER", led)
+	t.Setenv("HOME", dir) // brief remembers what it showed in the user's settings folder
+	t.Setenv("XDG_CONFIG_HOME", "")
 	return
 }
 
@@ -115,19 +117,26 @@ func TestExtendsRefusesToCompareAFileWithItself(t *testing.T) {
 func TestBriefSaysWhatItLeftOut(t *testing.T) {
 	tempLedger(t)
 	cli(t, 0, "post", "-as", "bot", "-kind", "escalation", "Please look at the colour of the button.")
-	for range 3 { // together too long for the five-minute budget
-		cli(t, 0, "post", "-as", "bot", strings.Repeat("The hook keeps falling after stop. ", 80))
+	for range 200 { // too many even for one sentence each
+		cli(t, 0, "post", "-as", "bot", strings.Repeat("The hook keeps falling after stop, and nobody knows why. ", 5))
 	}
 	got := cli(t, 0, "brief")
-	contains(t, got, "1 other unread message is not on this list")
-	contains(t, got, "Reading everything unread takes about")
+	contains(t, got, "other unread messages are not on this list")
+	contains(t, got, "and all of it in full about")
 	contains(t, got, "read -since 0")
+	_, rest, _ := strings.Cut(got, "(glasshouse brief -minutes ")
+	minutes, _, _ := strings.Cut(rest, ")")
+	lacks(t, cli(t, 0, "brief", "-minutes", minutes), "not on this list") // the promise holds
+	cli(t, 2, "brief", "-minutes", "0")
 }
 
-func TestEmptyBriefStillCountsTheUnread(t *testing.T) {
+func TestOneLongMessageIsSkimmed(t *testing.T) {
 	tempLedger(t)
 	cli(t, 0, "post", "-as", "bot", strings.Repeat("The hook keeps falling after stop. ", 250))
-	contains(t, cli(t, 0, "brief"), "1 other unread message is not on this list")
+	got := cli(t, 0, "brief")
+	contains(t, got, "0 messages to read and 1 to skim")
+	contains(t, got, "6 of 1500 words: The hook keeps falling after stop.")
+	contains(t, got, "-skimmed 1\n")
 }
 
 func TestBriefShowsEverythingThatFits(t *testing.T) {

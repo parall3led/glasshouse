@@ -1,4 +1,5 @@
 human: greta
+fact: stays live for about forty seconds after its isolator is opened
 1 08:00 greta request 0 | Please watch the solar farm this week and prepare the monthly production report. I want to know about anything that could hurt a technician.
 1 08:25 site-lead decision 1 | string-bot reads the panels, inverter-bot reads the inverters, and report-bot writes the report.
 1 11:15 string-bot note 2 | All 312 strings report. Four are shaded by the new fence in the morning.

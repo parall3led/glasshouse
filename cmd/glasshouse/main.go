@@ -27,15 +27,15 @@ import (
 const usage = `usage: glasshouse <command> [flags]
 
   post -as NAME [-kind K] [-re SEQ] [-refs a,b] [-key PRIVATE] TEXT   post a message; TEXT - reads standard input
-  read [-since SEQ] [-pub PUBLIC]                                     print messages
+  read [-since SEQ] [-only SEQ,SEQ] [-pub PUBLIC]                     print messages
   ack -as NAME [-key PRIVATE] SEQ                                     human: "I have read up to SEQ"
-      -as NAME [-key PRIVATE] -only SEQ,SEQ                           human: "I have read these and nothing else"
+      -as NAME [-key PRIVATE] -only SEQ,SEQ [-skimmed SEQ,SEQ]        human: "I have read these and nothing else"
       [-anchor SEQ:HASH]                                              refuse if what you read, up to SEQ, has changed
   verify [-anchor SEQ:HASH] [-pub PUBLIC]                             check nothing was altered
          [-extends OLD.jsonl [-allow-new]]                            and that it only adds to an earlier copy
   anchor                                                              print an anchor to keep somewhere safe
   audit [-pub PUBLIC] [-json] [-strict] [-require-key]                report drift out of human sight
-  brief [-pub PUBLIC]                                                 print the few messages that most need a human
+  brief [-pub PUBLIC] [-minutes N]                                    print what most needs a human, in 5 minutes or N
   export -o FILE.html [-pub PUBLIC] [-name N] [-blurb TEXT]           write the web page
          [-synthetic FILE.jsonl]                                      with an invented board beside it
          [-embed]                                                     for a host site that adds its own scripts
@@ -217,7 +217,8 @@ func post(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	as := fs.String("as", "", "human's name")
 	key := fs.String("key", "", "human's private key file, to sign the message")
-	only := fs.String("only", "", "comma-separated numbers of the only messages you read, instead of everything up to one")
+	fs.String("only", "", "comma-separated numbers of the only messages you read, instead of everything up to one")
+	fs.String("skimmed", "", "comma-separated numbers of messages of which you read one sentence; they stay unread")
 	anchor := fs.String("anchor", "", "SEQ:HASH from brief or anchor; refuse if messages up to SEQ have changed, or if you confirm later ones")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -228,18 +229,26 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	m := ledger.Message{Author: *as, Role: ledger.Human}
 	var seqs []int
 	given := false // an empty -only, as from an unset variable, must not mean "everything"
-	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "only" })
-	if given {
-		for _, s := range strings.Split(*only, ",") {
-			n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "#"))
-			if err != nil || n < 1 {
-				return fmt.Errorf("%w: -only needs message numbers such as 14,16,18, not %q", errUsage, s)
-			}
-			seqs = append(seqs, n)
+	var lists [2][]int
+	var bad error
+	fs.Visit(func(f *flag.Flag) {
+		k := slices.Index([]string{"only", "skimmed"}, f.Name)
+		if k < 0 {
+			return
 		}
-		slices.Sort(seqs)
-		seqs = slices.Compact(seqs)
-		m.Kind, m.Text = ledger.KindNote, audit.Receipt(seqs)
+		given = true
+		var err error
+		if lists[k], err = numbers(f); err != nil {
+			bad = err
+		}
+		seqs = append(seqs, lists[k]...)
+	})
+	if bad != nil {
+		return bad
+	}
+	slices.Sort(seqs)
+	if given {
+		m.Kind, m.Text = ledger.KindNote, audit.Receipt(lists[0], lists[1])
 	} else if n, err := strconv.Atoi(fs.Arg(0)); err == nil {
 		m.Kind, m.ReplyTo, m.Text = ledger.KindAck, n, fmt.Sprintf("Read everything up to #%d.", n)
 	}
@@ -271,8 +280,23 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	}, out)
 }
 
+// numbers reads a flag that lists messages, such as 14,16,18.
+func numbers(f *flag.Flag) ([]int, error) {
+	var out []int
+	for _, s := range strings.Split(f.Value.String(), ",") {
+		n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "#"))
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("%w: -%s needs message numbers such as 14,16,18, not %q", errUsage, f.Name, s)
+		}
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	since := fs.Int("since", 0, "only messages after this seq")
+	only := fs.String("only", "", "only these comma-separated messages")
 	pubFile := fs.String("pub", "", "human's public key file, to check signatures")
 	if err := parseOnly(fs, args); err != nil {
 		return err
@@ -285,9 +309,20 @@ func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var wanted []int
+	if *only != "" {
+		if wanted, err = numbers(fs.Lookup("only")); err != nil {
+			return err
+		}
+	}
+	for _, n := range wanted {
+		if len(probs) == 0 && n > len(msgs) {
+			return fmt.Errorf("there is no message #%d; the last one is #%d", n, len(msgs))
+		}
+	}
 	for i, m := range msgs {
 		// By position as well, since an altered file can hold any number.
-		if i < *since && m.Seq <= *since {
+		if i < *since && m.Seq <= *since || wanted != nil && !slices.Contains(wanted, m.Seq) {
 			continue
 		}
 		fmt.Fprintf(out, "#%d %s %s/%s%s [%s]", m.Seq, m.Time.Format("2006-01-02 15:04:05"), clean(string(m.Role)), clean(m.Author), proof(m, pub), clean(m.Kind))

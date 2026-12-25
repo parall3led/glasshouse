@@ -1,4 +1,5 @@
 human: Lucille
+fact: twelve transfers of 900 dollars to a supplier called Northgate Pantry
 1 09:00 Lucille request 0 | I need the food bank's donation accounts sorted before the auditors come on the 15th. Please match every donation to a bank entry.
 1 09:35 books note 1 | I started with January. There are 340 donations and 338 match. Two were entered twice.
 1 11:50 receipts note 1 | Thank-you letters are printed for everyone who gave more than 50 dollars, and they are waiting in the tray.

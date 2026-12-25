@@ -113,8 +113,8 @@ func TestLongTextWithoutSpacesStaysFast(t *testing.T) {
 		tokenize(s)
 		return time.Since(start)
 	}
-	small, large := min(cost(2000), cost(2000)), cost(16000)
-	if large > 24*small { // 8 if the time grows with the length, 64 if with its square
+	small, large := min(cost(2000), cost(2000), cost(2000)), min(cost(16000), cost(16000), cost(16000)) // other programs only add time
+	if large > 24*small {                                                                               // 8 if the time grows with the length, 64 if with its square
 		t.Errorf("eight times the text took %.0f times as long (%s, %s)", float64(large)/float64(small), small, large)
 	}
 }
@@ -260,7 +260,7 @@ func TestFiveMinuteListIsFiveMinutes(t *testing.T) {
 	}
 	words := 0
 	for _, it := range Run(at(1, ms...), Config{}).Brief {
-		words += it.Words
+		words += it.Read // since the list shows one sentence of what does not fit
 	}
 	if budget := DefaultConfig().BriefWords; words > budget*3/2 {
 		t.Errorf("ten messages of 300 words gave a list of %d words, %.1f minutes", words, float64(words)/230)
