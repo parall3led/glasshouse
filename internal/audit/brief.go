@@ -21,12 +21,19 @@ const (
 	perAuthor = 3 // messages of one importance from one agent before others get a turn
 )
 
-// tierShare is the part of the budget one kind of message may take before every
-// other kind has had a turn, so that a flood of one kind cannot hide the rest.
-const tierShare = 4
-
 // tierPlain is the first tier of messages that nothing marks as important.
 const tierPlain = 6
+
+// share is the part of budget that a tier may take before every other kind of message
+// has had a turn, so that a flood of one kind cannot hide the rest. Together, all
+// unmarked messages get a quarter, because an important fact may be posted as a plain
+// note. The six marked tiers split what remains.
+func share(tier, budget int) int {
+	if tier >= tierPlain {
+		return max(budget/4, 1)
+	}
+	return max(budget*3/4/tierPlain, 1)
+}
 
 type candidate struct {
 	i, tier, score int
@@ -35,13 +42,13 @@ type candidate struct {
 
 // brief picks unread messages to read within cfg.BriefWords, the ones that need a
 // person first. Time that is left goes to the other messages, marked Extra. A long
-// message that needs a person counts for at most a quarter of the budget, so padding
-// it cannot push it, or what comes after it, off the list. Words is the true length.
+// message that needs a person counts for at most one share, so padding cannot push it,
+// or what comes after it, off the list. Words is the true length.
 func (b *board) brief(findings []Finding) []BriefItem {
 	var all []candidate
 	picked := map[int]bool{}
 	add := func(i, tier, score int, why string) {
-		if !picked[i] && b.byAgent(i) && !b.seen(i) {
+		if !picked[i] && b.unread(i) {
 			picked[i] = true
 			all = append(all, candidate{i, tier, score, why})
 		}
@@ -107,9 +114,13 @@ func (b *board) brief(findings []Finding) []BriefItem {
 		}
 	}
 	for i, m := range b.msgs {
+		if b.who[i] == relayed {
+			add(i, 5, 1, "An agent typed this in a human's name. Check that you really said it.")
+			continue
+		}
 		if b.reached(i) {
 			if m.Kind == ledger.KindEscalation || m.Kind == ledger.KindFinding {
-				add(i, 4, 0, "A human replied to a later message, which may not have said what this one says.")
+				add(i, 4, 0, "A human answered a later message or mentioned this number, but never answered this.")
 			}
 			continue
 		}
@@ -133,6 +144,16 @@ func (b *board) brief(findings []Finding) []BriefItem {
 		}
 	}
 
+	// Messages behind an alarm that found no place above compete like unmarked ones, or
+	// a long alarm would fill the list. But they must not be called unmarked.
+	named := map[int]bool{}
+	for _, f := range findings {
+		if _, ok := evidence[f.Rule]; f.Severity != Info && (ok || f.Rule == "never-reached-human") {
+			for _, s := range f.Seqs {
+				named[b.bySeq[s]] = true
+			}
+		}
+	}
 	for i, m := range b.msgs {
 		// Decisions and questions first, then summaries, then the rest; newest first.
 		tier := tierPlain + 2
@@ -147,31 +168,34 @@ func (b *board) brief(findings []Finding) []BriefItem {
 
 	sort.SliceStable(all, func(x, y int) bool { return before(all[x], all[y]) })
 	// One agent posting in bulk must not crowd out everyone else.
-	type share struct {
+	type turn struct {
 		author string
 		tier   int
 	}
-	turns := map[share]int{}
+	turns := map[turn]int{}
 	var fair, bulk []candidate
 	for _, c := range all {
-		k := share{b.msgs[c.i].Author, c.tier}
+		k := turn{b.msgs[c.i].Author, c.tier}
 		if turns[k]++; turns[k] <= perAuthor {
 			fair = append(fair, c)
 		} else {
 			bulk = append(bulk, c)
 		}
 	}
-	// First every tier may use its share, then the rest goes to the top tiers.
+	// First every kind may use its share, then the rest goes to the top tiers.
 	left := b.cfg.BriefWords
 	spent := map[int]int{}
 	taken := map[int]bool{}
 	var list []candidate
 	queue := append(fair, bulk...)
-	for _, limit := range []int{max(b.cfg.BriefWords/tierShare, 1), b.cfg.BriefWords} {
+	for _, second := range []bool{false, true} {
 		for _, c := range queue {
-			charge := length(b.msgs[c.i])
+			charge, limit := length(b.msgs[c.i]), share(c.tier, b.cfg.BriefWords)
 			if c.tier < tierPlain {
-				charge = min(charge, max(b.cfg.BriefWords/4, 1))
+				charge = min(charge, limit)
+			}
+			if second {
+				limit = b.cfg.BriefWords
 			}
 			kind := min(c.tier, tierPlain) // everything unmarked counts as one kind
 			if taken[c.i] || charge > left || spent[kind]+charge > limit {
@@ -181,6 +205,12 @@ func (b *board) brief(findings []Finding) []BriefItem {
 			spent[kind] += charge
 			left -= charge
 			list = append(list, c)
+		}
+	}
+	for i, c := range list {
+		if c.tier >= tierPlain && named[c.i] {
+			list[i].tier, list[i].why = tierPlain-1, "The audit names this message in an alarm or warning."
+			list[i].score = -1 // after everything that was picked for a reason of its own
 		}
 	}
 	sort.SliceStable(list, func(x, y int) bool {

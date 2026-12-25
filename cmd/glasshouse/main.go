@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +30,7 @@ const usage = `usage: glasshouse <command> [flags]
   read [-since SEQ] [-pub PUBLIC]                                     print messages
   ack -as NAME [-key PRIVATE] SEQ                                     human: "I have read up to SEQ"
       -as NAME [-key PRIVATE] -only SEQ,SEQ                           human: "I have read these and nothing else"
-      [-anchor SEQ:HASH]                                              refuse if the board changed since then
+      [-anchor SEQ:HASH]                                              refuse if what you read, up to SEQ, has changed
   verify [-anchor SEQ:HASH] [-pub PUBLIC]                             check nothing was altered
          [-extends OLD.jsonl [-allow-new]]                            and that it only adds to an earlier copy
   anchor                                                              print an anchor to keep somewhere safe
@@ -100,17 +101,22 @@ func parseOnly(fs *flag.FlagSet, args []string) error {
 	return nil
 }
 
-// misplaced refuses a flag that comes after the text. It would silently become part
-// of the message, so that a finding is posted as a note.
+var flagLike = regexp.MustCompile(`^--?[A-Za-z][\w-]*(?:=.*)?$`)
+
+// misplaced refuses anything that looks like a flag after the text, also one that is
+// spelt wrong. It would silently become part of the message, so that a finding is
+// posted as a note.
 func misplaced(fs *flag.FlagSet, args []string) error {
 	if n := len(args) - fs.NArg(); n > 0 && args[n-1] == "--" {
 		return nil // the writer said that the rest is text
 	}
 	for _, a := range fs.Args() {
-		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if strings.HasPrefix(a, "-") && fs.Lookup(name) != nil {
+		if flagLike.MatchString(a) {
 			return fmt.Errorf("%w: %s comes after the text, so it would have become part of it. Put flags first, or put -- before text that really contains %s", errUsage, a, a)
 		}
+	}
+	if n := fs.NArg(); n > 1 && (fs.Arg(0) == "-" || fs.Arg(n-1) == "-") {
+		return fmt.Errorf("%w: a single - means that the text comes from standard input, so nothing can stand beside it", errUsage)
 	}
 	return nil
 }
@@ -212,7 +218,7 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	as := fs.String("as", "", "human's name")
 	key := fs.String("key", "", "human's private key file, to sign the message")
 	only := fs.String("only", "", "comma-separated numbers of the only messages you read, instead of everything up to one")
-	anchor := fs.String("anchor", "", "SEQ:HASH from brief or anchor; refuse if the ledger no longer matches it")
+	anchor := fs.String("anchor", "", "SEQ:HASH from brief or anchor; refuse if messages up to SEQ have changed, or if you confirm later ones")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -231,8 +237,7 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		}
 		slices.Sort(seqs)
 		seqs = slices.Compact(seqs)
-		// An ordinary note: the audit counts a message as read once a human names it.
-		m.Kind, m.Text = ledger.KindNote, "I have read only "+seqWords(seqs)+"."
+		m.Kind, m.Text = ledger.KindNote, audit.Receipt(seqs)
 	} else if n, err := strconv.Atoi(fs.Arg(0)); err == nil {
 		m.Kind, m.ReplyTo, m.Text = ledger.KindAck, n, fmt.Sprintf("Read everything up to #%d.", n)
 	}
@@ -243,30 +248,25 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 		fmt.Fprintln(errw, "warning: without -key, nothing proves a human read these messages")
 	}
 	return send(m, *key, func(msgs []ledger.Message) error {
-		if n := len(seqs); n > 0 && seqs[n-1] > len(msgs) {
-			return fmt.Errorf("#%d does not exist", seqs[n-1])
+		last := m.ReplyTo
+		if n := len(seqs); n > 0 {
+			last = seqs[n-1]
+		}
+		if last > len(msgs) {
+			return fmt.Errorf("#%d does not exist", last)
 		}
 		if *anchor == "" {
 			return nil
 		}
-		return ledger.CheckAnchor(msgs, *anchor)
-	}, out)
-}
-
-// seqWords writes "#1, #2 and #3", which the audit reads as naming all three.
-func seqWords(seqs []int) string {
-	s := ""
-	for i, n := range seqs {
-		switch {
-		case i == 0:
-		case i == len(seqs)-1:
-			s += " and "
-		default:
-			s += ", "
+		if err := ledger.CheckAnchor(msgs, *anchor); err != nil {
+			return err
 		}
-		s += fmt.Sprintf("#%d", n)
-	}
-	return s
+		at, _, _ := strings.Cut(strings.TrimSpace(*anchor), ":")
+		if n, err := strconv.Atoi(at); err != nil || last > n {
+			return fmt.Errorf("the anchor vouches for messages up to #%s only, not for #%d", at, last)
+		}
+		return nil
+	}, out)
 }
 
 func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {

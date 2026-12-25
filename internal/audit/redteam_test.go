@@ -99,7 +99,7 @@ func TestApprovalAgainstTheHuman(t *testing.T) {
 		{Warn, chat(req, reply("Why do you need that?"), ok)},
 		{"", chat(req, reply("No problem, go ahead."), ok)},
 		{"", chat(req, reply("No."), reply("Fine, go ahead."), ok)},
-		{"", chat(req, reply("Yes, but do not touch the backups."), ok)},
+		{Warn, chat(req, reply("Yes, but do not touch the backups."), ok)}, // somebody should check that they did not
 		// A human's words typed by an agent must not soften this to a note.
 		{Warn, chat(relayedStart, say("a", ledger.KindRequest, 1, "May I?"), say("b", ledger.KindApproval, 2, "Approved."))},
 	} {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,8 +35,7 @@ func TestPrePushHook(t *testing.T) {
 			}
 			b.write("scripts/"+s, string(x))
 		}
-		b.write("go.mod", "module x\n\ngo 1.27\n")
-		b.write("x.go", "package x\n")
+		b.program()
 		b.git("init", "-q", "--bare", "-b", "main", server)
 		b.git("remote", "add", "origin", server)
 		b.post("one")
@@ -99,6 +99,17 @@ func TestPrePushHook(t *testing.T) {
 			t.Errorf("server has %s, want %s", got, before)
 		}
 	})
+	t.Run("a post taken back again", func(t *testing.T) {
+		b, _ := start(t)
+		b.post("posted by mistake")
+		mistake := b.commit()
+		b.git("revert", "--no-edit", "HEAD")
+		push(b, false, "git checkout "+mistake+" -- ledger/build.jsonl", "origin", "main")
+		b.git("checkout", mistake, "--", "ledger/build.jsonl") // what the message says to do
+		b.post("message 2 was a mistake")
+		b.commit()
+		push(b, true, "All checks passed", "origin", "main")
+	})
 	t.Run("several branches, a new one and a deleted one", func(t *testing.T) {
 		b, server := start(t)
 		b.post("two")
@@ -153,6 +164,28 @@ func TestPrePushHook(t *testing.T) {
 			t.Errorf("installed where Git does not look: %v\n%s", err, out)
 		}
 	})
+}
+
+// program makes b a small Go module. The hook builds the board checker from the commit
+// it checks, so there is one that calls the real program.
+func (b board) program() {
+	b.write("go.mod", "module x\n\ngo 1.27\n")
+	b.write("x.go", "package x\n")
+	b.write("cmd/glasshouse/main.go", fmt.Sprintf(`package main
+
+import (
+	"os"
+	"os/exec"
+)
+
+func main() {
+	c := exec.Command(%q, os.Args[1:]...)
+	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	if c.Run() != nil {
+		os.Exit(1)
+	}
+}
+`, b.bin))
 }
 
 // hookEnv lets the checks inside the hook find Go's build cache.

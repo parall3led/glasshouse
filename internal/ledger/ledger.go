@@ -157,8 +157,8 @@ func AppendSigned(path string, m Message, key ed25519.PrivateKey) (Message, erro
 }
 
 // AppendIf is AppendSigned, but ok, if given, sees the ledger under the lock and can
-// refuse the post. Nothing is signed or acknowledged on a ledger that was altered:
-// a signature covers everything before it, so it would vouch for the alteration.
+// refuse the post. Nothing is signed, acknowledged or judged by ok on a ledger that was
+// altered: a signature covers everything before it and would vouch for the alteration.
 func AppendIf(path string, m Message, key ed25519.PrivateKey, ok func([]Message) error) (Message, error) {
 	path, err := realPath(path)
 	if err != nil {
@@ -167,16 +167,16 @@ func AppendIf(path string, m Message, key ed25519.PrivateKey, ok func([]Message)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return m, err
 	}
-	lk, err := lock(path + ".lock")
+	unlock, err := lock(path)
 	if err != nil {
 		return m, err
 	}
-	defer lk.Close()
+	defer unlock()
 	msgs, err := Load(path)
 	if err != nil {
 		return m, fmt.Errorf("nothing was posted: %w. Reading still works; a human should run verify and repair the file before anyone posts again", err)
 	}
-	if key != nil || m.Kind == KindAck {
+	if key != nil || ok != nil || m.Kind == KindAck {
 		if _, probs, err := VerifyFile(path); err != nil {
 			return m, err
 		} else if len(probs) > 0 {
@@ -218,26 +218,58 @@ func realPath(path string) (string, error) {
 	return real, nil
 }
 
-// lockWait is how long a post waits for other posts to finish.
+// lockWait is how long a post waits while nobody else manages to post either.
 var lockWait = 10 * time.Second
 
-func lock(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+// lock takes the lock file beside the ledger, which works before there is a ledger,
+// and then the ledger itself, because a hard link gives one ledger two lock files.
+func lock(path string) (unlock func(), err error) {
+	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, err
 	}
-	for start := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+	if err := wait(f, path); err != nil {
+		f.Close()
+		return nil, err
+	}
+	l, err := os.OpenFile(path, os.O_RDWR, 0)
+	if os.IsNotExist(err) {
+		return func() { f.Close() }, nil
+	}
+	if err == nil {
+		if err = wait(l, path); err != nil {
+			l.Close()
+		}
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { l.Close(); f.Close() }, nil
+}
+
+// wait locks f. It gives up when the ledger has not grown for lockWait: a long queue
+// of posts is fine, a program that sits on the lock is not.
+func wait(f *os.File, path string) error {
+	size := func() int64 {
+		if st, err := os.Stat(path); err == nil {
+			return st.Size()
+		}
+		return -1
+	}
+	for start, last := time.Now(), size(); ; time.Sleep(5 * time.Millisecond) {
 		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
-			return f, nil
+			return nil
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
-			f.Close()
-			return nil, err
+			return err
+		}
+		if now := size(); now != last {
+			start, last = time.Now(), now
 		}
 		if time.Since(start) > lockWait {
-			f.Close()
-			return nil, fmt.Errorf("nothing was posted: another program has held %s for %s", path, lockWait)
+			return fmt.Errorf("nothing was posted: another program has held the lock on %s for %s, and nobody could post", path, lockWait)
 		}
 	}
 }

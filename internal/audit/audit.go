@@ -79,7 +79,7 @@ type Stats struct {
 	Authors        int     `json:"authors"`
 	HumanMessages  int     `json:"human_messages"`
 	HumanShare     float64 `json:"human_share"`     // 0..1 of messages
-	UnreadMessages int     `json:"unread_messages"` // agent messages no human acknowledged, named or answered directly
+	UnreadMessages int     `json:"unread_messages"` // messages typed by agents that no human acknowledged or answered directly
 	UnreadWords    int     `json:"unread_words"`
 	UnreadMinutes  float64 `json:"unread_minutes"`    // at Config.WordsPerMinute
 	LongestSilence float64 `json:"longest_silence_h"` // longest gap between human messages, hours, to the last message
@@ -115,7 +115,8 @@ type Report struct {
 	OnTrust    int    `json:"on_trust"`   // messages counted as the human's own with no signature checked
 	Relayed    int    `json:"relayed"`    // human messages typed by an agent
 	ReadTo     int    `json:"read_to"`    // a human said they read up to this seq; 0 if never
-	ReadAlso   []int  `json:"read_also"`  // agent messages after ReadTo that a human named or answered directly
+	ReadAlso   []int  `json:"read_also"`  // messages after ReadTo that a human confirmed or answered one by one
+	Unread     []int  `json:"unread"`     // the messages counted in Stats.UnreadMessages
 
 	Stats    Stats     `json:"stats"`
 	Findings []Finding `json:"findings"` // most severe first, then by first seq
@@ -154,9 +155,11 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 		cfg.BriefWords = briefMinutes * cfg.WordsPerMinute
 	}
 	b := newBoard(msgs, cfg)
-	r := Report{Signatures: "not checked", ReadTo: b.ackedTo, ReadAlso: []int{}, Stats: b.stats(), Findings: []Finding{}}
+	r := Report{Signatures: "not checked", ReadTo: b.ackedTo, ReadAlso: []int{}, Unread: []int{}, Stats: b.stats(), Findings: []Finding{}}
 	for i, m := range msgs {
-		if b.byAgent(i) && m.Seq > b.ackedTo && b.seen(i) {
+		if b.unread(i) {
+			r.Unread = append(r.Unread, m.Seq)
+		} else if b.who[i] != human && m.Seq > b.ackedTo {
 			r.ReadAlso = append(r.ReadAlso, m.Seq)
 		}
 	}
