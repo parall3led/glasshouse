@@ -61,7 +61,7 @@ while read -r _ new name old <&3; do
 
 	tree=$tmp/$commit
 	if [ ! -d "$tree" ]; then
-		echo "Checking ${commit:0:7} before it is pushed to $branch. This takes about a minute."
+		echo "Checking ${commit:0:7} before it is pushed to $branch. This takes a minute or two."
 		git worktree add --quiet --detach "$tree" "$commit" </dev/null
 		(cd "$tree" && bash "$scripts/check.sh" code </dev/null) || refuse "the checks failed for $branch. See above."
 	fi

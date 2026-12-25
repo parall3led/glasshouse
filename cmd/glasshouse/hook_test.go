@@ -329,6 +329,60 @@ func TestPrePushHook(t *testing.T) {
 		out, _ = other.run("git", "fetch")
 		contains(t, out, "the board on origin/main is not the one before it")
 	})
+	t.Run("other servers, strange branches and a damaged memory", func(t *testing.T) {
+		b, server := start(t)
+		second := t.TempDir()
+		b.git("clone", "-q", "--bare", server, second)
+		other := b
+		other.dir = filepath.Join(t.TempDir(), "other")
+		b.git("clone", "-q", server, other.dir)
+		if out, err := other.run("bash", "scripts/install-hook.sh"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+
+		// A copy of the project elsewhere holds the same board, and later a rewritten one.
+		b.git("remote", "add", "team/copy", second)
+		out, err := b.run("git", "fetch", "team/copy")
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		lacks(t, out, "GLASSHOUSE")
+		b.post("two")
+		b.commit()
+		out, _ = b.run("git", "push", "team/copy", "main") // checked
+		contains(t, out, "All checks passed")
+		lacks(t, out, "GLASSHOUSE")
+		b.write("ledger/build.jsonl", strings.Replace(b.read(), "one", "ONE", 1))
+		b.commit()
+		b.run("git", "push", "--no-verify", "team/copy", "main")
+		other.git("remote", "add", "copy", second)
+		out, _ = other.run("git", "fetch", "copy")
+		contains(t, out, "the board on copy/main is not the one before it")
+
+		// A new branch with another past.
+		b.git("checkout", "-q", "--orphan", "fresh")
+		os.Remove(filepath.Join(b.dir, "ledger/build.jsonl"))
+		b.post("another past")
+		b.commit()
+		b.run("git", "push", "--no-verify", "origin", "fresh")
+		out, _ = other.run("git", "fetch", "origin")
+		contains(t, out, "origin/fresh shares no history with main and brings a board of its own")
+
+		// Rubbish in the memory is not blamed on whoever pushed.
+		watched := filepath.Join(other.dir, ".git/glasshouse-watched")
+		os.WriteFile(watched, []byte("refs/remotes/origin/main rubbish rubbish\nhalf a\n\n"), 0o644)
+		b.git("checkout", "-q", "-B", "main", "origin/main")
+		b.post("sound news")
+		b.commit()
+		b.run("git", "push", "--no-verify", "origin", "main")
+		out, _ = other.run("git", "fetch", "origin", "main")
+		contains(t, out, "is damaged")
+		lacks(t, out, "the board on origin/main")
+		out, _ = other.run("bash", "scripts/watch")
+		if strings.Contains(out, "origin/main") {
+			t.Errorf("not once and for all:\n%s", out)
+		}
+	})
 	t.Run("branches made and deleted are no news", func(t *testing.T) {
 		b, server := start(t)
 		other := b

@@ -6,7 +6,7 @@ Read [LIMITS.md](LIMITS.md) before changing a rule. When several agents work her
 ## Checks
 ```sh
 scripts/install-hook.sh     # once in every clone: git push then runs all checks first, and fetches are watched
-scripts/check.sh            # gofmt, go vet, go test -race and the board check, about a minute
+scripts/check.sh            # gofmt, go vet, all tests and the board check, one to two minutes
 ```
 
 GitHub no longer runs anything by itself. If you skip the hook, nobody else runs the tests.

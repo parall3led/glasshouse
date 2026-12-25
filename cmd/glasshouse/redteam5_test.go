@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -29,8 +30,8 @@ func TestCommitTitleCannotWipeTheWarning(t *testing.T) {
 }
 
 // A foreign board was merged in unchecked, and the merge was then put right: the true
-// line first, the true board kept. Every later message still raises the warning, also
-// after deleting .git/glasshouse-watched and installing again, as the script advises.
+// line first, the true board kept. Every later message still raised the warning. Now a
+// human can settle it, and only that.
 func TestSettledWarningStops(t *testing.T) {
 	b, other, _ := watched(t)
 	other.git("checkout", "-q", "--orphan", "foreign")
@@ -42,13 +43,20 @@ func TestSettledWarningStops(t *testing.T) {
 	other.git("checkout", "-q", "main")
 	other.git("merge", "-q", "--no-ff", "-s", "ours", "foreign", "-m", "the true board again")
 	other.git("push", "-q", "origin", "main")
-	if out, err := b.run("git", "fetch", "origin"); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	out, _ := b.run("git", "fetch", "origin")
+	m := regexp.MustCompile(`add the line (\S+) to .git/glasshouse-settled`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("no way out is given:\n%s", out)
 	}
-	os.Remove(filepath.Join(b.dir, ".git/glasshouse-watched"))
-	if out, err := b.run("bash", "scripts/install-hook.sh"); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	settled := filepath.Join(b.dir, ".git/glasshouse-settled")
+	os.WriteFile(settled, []byte("\n"+b.git("rev-parse", "HEAD")+"\n0000\n"), 0o644) // something else is settled
+	other.post("more news")
+	other.commit()
+	other.git("push", "-q", "origin", "main")
+	if out, _ := b.run("git", "fetch", "origin"); !strings.Contains(out, "WARNING: the board on") {
+		t.Fatalf("nobody settled this:\n%s", out)
 	}
+	os.WriteFile(settled, []byte(m[1]+"\n"), 0o644)
 	other.post("ordinary news")
 	other.commit()
 	other.git("push", "-q", "origin", "main")

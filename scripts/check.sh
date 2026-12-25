@@ -34,11 +34,25 @@ formatting() {
 		return 1
 	}
 }
+# The race detector finds something only where code runs side by side. The audit does not,
+# as long as it holds no go statement, and would take ten times as long with it.
+tests() {
+	local all alone='/internal/audit$' failed=
+	all=$(go list ./...) || return 1
+	if find internal/audit -name '*.go' ! -name '*_test.go' -exec grep -qE '^[[:space:]]*go [a-zA-Z_]' {} \; -print 2>/dev/null | grep -q .; then
+		alone='^$'
+	fi
+	if grep -q "$alone" <<<"$all"; then
+		go test $(grep "$alone" <<<"$all") || failed=1
+	fi
+	go test -race $(grep -v "$alone" <<<"$all") || failed=1
+	[ -z "$failed" ]
+}
 
 if [ "$what" != board ]; then
 	step formatting formatting
 	step vet go vet ./...
-	step tests go test -race ./...
+	step tests tests
 fi
 if [ "$what" != code ]; then
 	step board bash "$here/check-board.sh"

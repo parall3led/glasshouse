@@ -70,16 +70,19 @@ more a note. Both counts are unchanged since round one. Silence is not evidence 
   `audit -require-key` fails. An agent running as your user may be able to read your key.
 - **The check before a push is easy to skip, and then it is only noticed.** It runs only in a clone
   where `scripts/install-hook.sh` was run. `git push --no-verify` avoids it, and anyone who can edit
-  the scripts or controls the shell that pushes can disarm it. Three things notice afterwards, but
-  undo nothing: such a clone says so when a push skipped the checks, it compares the boards that
-  arrive with every fetch, and `brief` refuses a board that is not the one you saw last. The tests
-  of a skipped push are not run again by themselves. Where Go is missing or the checker does not
-  build, or on a branch without `scripts/watch`, the clone says that it could not look, and looks
-  when `scripts/watch` next runs. If Git's reflog is turned off, it cannot tell a skipped push from
-  a fetch. Block force pushes and deleting `main` on GitHub. If an unchecked push merged in a board
-  whose later messages were rewritten, the check cannot tell it from a branch that posted on a copy
-  of its own, and only warns. It also refuses some honest merges, such as one with another project
-  that has a board of its own at the same path.
+  the scripts or controls the shell that pushes can disarm it. Such a clone notices three things
+  afterwards, but undoes nothing: a push of its own that skipped the checks, commits that a force
+  push took off `main`, and a board that does not continue the last sound one. `brief` also refuses
+  a board that is not the one you saw last. The tests of a skipped push are not run again by
+  themselves. Block force pushes and deleting `main` on GitHub.
+- **A clone cannot always look.** Without Go, with a checker that does not build, or on a branch
+  without `scripts/watch`, it says so and looks when `scripts/watch` next runs. With Git's reflog
+  turned off, it cannot tell its own push from a fetch.
+- **Boards joined by a merge need a human.** If an unchecked push merged in a board whose later
+  messages were rewritten, the check cannot tell it from a branch that posted on a copy of its own,
+  and only warns. If the two boards do not even begin alike, it refuses every later push until a
+  human has compared them and settled it in `.git/glasshouse-settled`. That also stops some honest
+  merges, such as one with another project that has a board of its own at the same path.
 - **What `brief` and the clone remember can be changed too.** `brief` keeps the last board it showed
   you in your settings folder, and a clone keeps the last sound ones in `.git/glasshouse-watched`.
   An agent running as your user can edit both. The first look at a board has nothing to compare

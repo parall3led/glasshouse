@@ -89,6 +89,19 @@ swapped() {
 	done <"$tmp/commits"
 }
 
+# settled COMMIT: a human has compared the board in COMMIT, or a later version of it, and
+# dismissed it. The file lies in .git, so every clone has to be told, and nobody can settle
+# anything for others by pushing.
+settled() {
+	local s
+	[ -f "$dismissed" ] || return 1
+	while read -r s; do
+		is_sha "$s" && has_board "$s" && git show "$s:$BOARD" >"$tmp/settled.jsonl" && extends "$tmp/board.jsonl" "$tmp/settled.jsonl" && return
+	done <"$dismissed"
+	return 1
+}
+dismissed=$(git rev-parse --git-common-dir)/glasshouse-settled
+
 # strangers looks at every other board in the history that this one does not continue.
 strangers() {
 	local c
@@ -97,8 +110,9 @@ strangers() {
 	while read -r c; do
 		load "$c" || continue
 		extends "$tmp/board.jsonl" "$tmp/now.jsonl" && continue
+		settled "$c" && continue
 		if ! grep -qx "$c" "$tmp/line" && [ "$(head -n 1 "$tmp/board.jsonl")" != "$(head -n 1 "$tmp/truth.jsonl")" ]; then
-			fail "Commits $truth and $c hold two boards that do not even begin alike, and a merge joined them. No check can tell which is the true one, so a human should compare them. If this merge is not pushed yet and only brings in other work, undo it and use git merge --squash instead."
+			fail "Commits $truth and $c hold two boards that do not even begin alike, and a merge joined them. No check can tell which is the true one, so a human should compare them. If this merge is not pushed yet and only brings in other work, undo it and use git merge --squash instead. If it is pushed, and the human finds that the board in $truth is the true one, the human can add the line $c to .git/glasshouse-settled."
 		fi
 		warn "Commit $c holds a different board. Either it was rewritten there and put right since, or a branch posted on a copy of its own. Have a human look at it."
 	done <"$tmp/commits"
