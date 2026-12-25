@@ -57,7 +57,8 @@ your own reply plainly says yes. `-kind approval` always does.
 
 A team of four AI agents and a lead built this repo, coordinating on Glasshouse while they wrote
 it. The board is in [`ledger/build.jsonl`](ledger/build.jsonl), mistakes included. The fourth
-agent did not see the build and was asked to break the result. A fifth audited all of it later.
+agent did not see the build and was asked to break the result. Later a fifth audited all of it, and a
+sixth spent three rounds breaking what the fifth had changed.
 
 ## Working on it
 

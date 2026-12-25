@@ -13,8 +13,10 @@
 # Limits: it uses the checker from the commit under test, so someone who can
 # change this script can disarm it. A rewrite that was pushed unchecked stays red
 # until the old board is put back, because the branch is followed from its first
-# commit. But a force push can also remove that history; then only the check for that
-# push sees it, and "git push --no-verify" skips that. Block force pushes on GitHub.
+# commit. There are two exceptions. A force push can remove that history; then only the
+# check for that push sees it, and "git push --no-verify" skips that. And a rewrite of
+# later messages that came in by an unchecked merge looks like a branch that posted on
+# a copy of its own; it only draws a warning. Block force pushes on GitHub.
 set -euo pipefail
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none # look at what Git would send
 
@@ -67,15 +69,32 @@ judge() {
 		fail "The board is damaged, or is not the board in commit $truth plus new messages. See the reason above. To repair it, run: git checkout $truth -- $BOARD. Then add what is missing as new messages and commit."
 }
 
-# strangers warns about every other board in the history that HEAD does not continue.
-strangers() {
+# swapped: HEAD merges what is already pushed into another line of commits, and from now
+# on that line would count as the branch. So HEAD must continue every board on it.
+swapped() {
 	local c
-	git rev-list --full-history HEAD -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
+	git rev-list --first-parent HEAD -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
 	while read -r c; do
 		has_board "$c" || continue
 		git show "$c:$BOARD" >"$tmp/board.jsonl"
 		extends "$tmp/board.jsonl" "$tmp/now.jsonl" ||
-			warn "Commit $c holds a different board. Either it was rewritten there and put right since, or a branch posted on a copy of its own. Have a human look at it."
+			fail "This merge puts what is already pushed second, and commit $c on its own side holds a different board. Merge the other way round: check out what is pushed (git checkout $base), run git merge $c there, keep the board that is already pushed, and post your messages again."
+	done <"$tmp/commits"
+}
+
+# strangers looks at every other board in the history that HEAD does not continue.
+strangers() {
+	local c
+	git rev-list --full-history HEAD -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
+	git rev-list --first-parent HEAD >"$tmp/line" || fail "The history cannot be read."
+	while read -r c; do
+		has_board "$c" || continue
+		git show "$c:$BOARD" >"$tmp/board.jsonl"
+		extends "$tmp/board.jsonl" "$tmp/now.jsonl" && continue
+		if ! grep -qx "$c" "$tmp/line" && [ "$(head -n 1 "$tmp/board.jsonl")" != "$(head -n 1 "$tmp/truth.jsonl")" ]; then
+			fail "Commits $truth and $c hold two boards that do not even begin alike, and a merge joined them. No check can tell which is the true one. A human should compare them."
+		fi
+		warn "Commit $c holds a different board. Either it was rewritten there and put right since, or a branch posted on a copy of its own. Have a human look at it."
 	done <"$tmp/commits"
 }
 
@@ -108,10 +127,12 @@ if [ -n "$base" ]; then
 		warn "The board was missing just before this change. It is compared with the last true version instead."
 	fi
 	# A message added and taken back since then would block every later push, so follow
-	# the new commits too. After a merge the other way round, they are not this branch's own.
+	# the new commits too.
 	git rev-list --first-parent HEAD >"$tmp/line"
 	if grep -qx "$(git rev-parse "$base^{commit}")" "$tmp/line"; then
 		walk HEAD "^$base"
+	elif [ -n "$truth" ] && git merge-base --is-ancestor "$base" HEAD; then
+		swapped
 	fi
 else
 	walk HEAD

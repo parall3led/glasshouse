@@ -196,7 +196,9 @@ var (
 	// refuses, delays, doubts, or ties the yes to a condition a person should check.
 	holdsBack = regexp.MustCompile(`(?:^| )(?:not|no|never|nothing|nobody|none|neither|nor|without|cannot|(?:is|are|was|were|has|have|had|do|does|did|ca|wo|would|should|could|must|need|might|ai)nt|stop|wait|hold|halt|pause|leave|forget|cancel|unless|until|if|once|when|before|after|first|later|but|however|though|although|except|only|provided|instead|think|thinking|check|ask|maybe|perhaps|probably|possibly|let me|myself|yourself|wrong|bad|terrible|risky|dangerous|worried|unsure|doubt|sorry)(?: |$)`)
 	thumb     = regexp.MustCompile(`[👍👌✅🆗]`)
-	asks      = regexp.MustCompile(`^(?:is|are|was|were|can|could|may|should|would|will|does|did|why|what|who|how|when|where|which)(?: |$)`)
+	// sign is any picture that is not plainly friendly: "Approved 🚫" is no yes.
+	sign = regexp.MustCompile(`[^\P{So}👍👌✅🆗🙏😀😃😄😊🙂🎉🚀💯❤♥]`)
+	asks = regexp.MustCompile(`^(?:is|are|was|were|can|could|may|should|would|will|does|did|why|what|who|how|when|where|which)(?: |$)`)
 )
 
 // answer reads one human message as a reply to a request.
@@ -219,6 +221,8 @@ func (b *board) plain(i int) answer {
 		return refused
 	case m.Kind == ledger.KindQuestion || strings.Contains(m.Text, "?") || asks.MatchString(all):
 		return asked
+	case sign.MatchString(m.Text):
+		return unclear
 	case len(parts) == 0 && thumb.MatchString(m.Text):
 		return agreed
 	case holdsBack.MatchString(text):

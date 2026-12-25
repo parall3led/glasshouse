@@ -62,7 +62,7 @@ func TestRepliesToRequests(t *testing.T) {
 			"Thanks!", "Approved, but only the staging one.", "Yes, but do not touch the backups.", "Ok, keep the old one as a backup.", "Yes, please use the blue one.", "Yes, aber nicht jetzt.", "Never mind the cost, go ahead.",
 			"Thanks, but hold it for now.", "I will ask Pavel.", "That is not right.", "Why?", "\U0001f914"},
 		"": {"Yes.", "yep", "ok do it", "Sounds good", "That is fine by me", "Fine, go ahead.", "Great, thanks!", "Done", "\U0001f44d",
-			"No objections.", "I don't mind.", "No problem.",
+			"No objections.", "I don't mind.", "No problem.", "Yes \U0001f44d\U0001f3fd", "Great \U0001f389 thanks", "Ok \u2705",
 			"Absolutely, go ahead and do it now."},
 	} {
 		for _, s := range replies {

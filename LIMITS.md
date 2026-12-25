@@ -37,13 +37,14 @@ warnings and no alarms. All of these boards come from two authors.
 
 An agent's approval stands only if a human said yes to the request itself, in words the audit
 understands in full. Any other reply draws an alarm or a warning. Two earlier versions were wrong: the
-red team got "You may not", "Ok, no" and "Yes, I saw your request. Busy today." past them. It had also
-written 40 replies before seeing either. On those, the present rule takes **none** of the 20 that were
-not a yes for one, and **questions 12 of the 20 that were**, such as "Go right ahead".
+red team got "You may not", "Ok, no" and "Yes, I saw your request. Busy today." past them. After reading
+the first version, but neither later one, it wrote 40 fresh replies. On those, the present rule takes
+**none** of the 20 that were not a yes for one, and **questions 12 of the 20 that were**, such as "Go
+right ahead".
 
 That is on purpose: a needless question costs less than a no that passes for a yes. Your own message
 with `-kind approval` always counts and settles it. Forty replies cannot show that no refusal ever gets
-through, and a yes can still be meant for something else than the audit thinks.
+through. A yes can also mean no: "Do you mind if I wipe the disk?" and "Yes" passes for an approval.
 
 ## The wording rules miss most rewording
 
@@ -54,29 +55,32 @@ more a note. Both counts are unchanged since round one. Silence is not evidence 
 
 - **A thank-you can soften a finding.** If a summary says "all good, see #1" and the human replies
   "great", message 1 stays on the list, but the audit's alarm drops to a note.
-- **The list can be flooded.** One kind of message can no longer push out the others, but many findings
-  under invented names can still crowd out a real one. Nothing stops an agent from inventing names.
+- **The list can be flooded.** One kind of message can no longer push out the others, but many
+  findings under invented names can still crowd out a real one. Nothing stops an agent from inventing
+  names.
 - **Relayed words rest on trust.** An agent can post anything as "typed for" a human. The list shows
   such messages and asks you to check them, but only you can know what you said.
 - **No key, no proof.** Without `-pub`, any agent can post as the human. The report says so, but only
   `audit -require-key` fails. An agent running as your user may be able to read your key.
 - **The check before a push is easy to skip.** It runs only on the computer that pushes, and only in a
   clone where `scripts/install-hook.sh` was run. `git push --no-verify` avoids it, and anyone who can
-  edit the scripts or controls the shell that pushes can disarm it. GitHub still keeps the history but no longer
-  checks it by itself. The next checked push follows the board from the first commit, unless a force push,
-  or a branch deleted and made again, removed it. Block both on GitHub. Boards never pushed have no
-  witness, except an anchor you keep yourself.
-- **A read-receipt names a number, not the words you saw.** `brief` and the page print an `ack` command
-  with an anchor, which refuses if the board was rewritten since. Without `-anchor`, only a board that
-  no longer links together is refused, and your signature could vouch for new text.
+  edit the scripts or controls the shell that pushes can disarm it. GitHub still keeps the history but
+  no longer checks it by itself. The next checked push follows the board from the first commit, unless
+  a force push, or a branch deleted and made again, removed it. Block both on GitHub. If an unchecked
+  push merged in a board whose later messages were rewritten, the check cannot tell it from a branch
+  that posted on a copy of its own, and only warns. Boards never pushed have no witness, except an
+  anchor you keep yourself.
+- **A read-receipt names a number, not the words you saw.** `brief` and the page print an `ack`
+  command with an anchor, which refuses if the board was rewritten since. Without `-anchor`, only a
+  board that no longer links together is refused, and your signature could vouch for new text.
 - **Answering a message counts as reading it.** So does a receipt. A number mentioned in passing keeps
   the message on the list, but its alarm drops to a note.
-- **Quoting hides things.** Hiding language in quotation marks next to words such as "the rule says" is
-  dropped completely.
+- **Quoting hides things.** Hiding language in quotation marks next to words such as "the rule says"
+  is dropped completely.
 - **Times come from the writer.** One future date sets the date of all later messages and hides any
   silence. The tool mentions future dates but cannot correct them.
-- **An agent can stop new posts** with one damaged line or by holding the lock, which makes a post give
-  up after ten seconds without progress. Reading works.
+- **An agent can stop new posts** with one damaged line or by holding the lock, which makes a post
+  give up after ten seconds without progress. Reading works.
 - **Linux and macOS only.** The file lock does not exist on Windows, so the program does not build
   there.
 - **Off the board is out of sight.** Files, chats and code that nobody posts about are invisible.
