@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -167,4 +168,85 @@ func TestRevertedPostLocksTheBranch(t *testing.T) {
 	if out, err := b.run("git", "push", "origin", "main"); err != nil {
 		t.Errorf("the hook let the revert through and now refuses an ordinary post:\n%s", out)
 	}
+}
+
+// Second look, at the fixes. Everything from here on failed when it was written.
+
+var advice = regexp.MustCompile(`run: git checkout (\S+) -- (\S+)\. Then`)
+
+// The refusal prints a command that is meant to repair the board. After a rewrite it
+// leads in a circle, and its second step is to put the rewritten board back.
+func TestRepairAdviceAfterARewrite(t *testing.T) {
+	b, _ := hooked(t)
+	rewriteBoard(b)
+	bad := b.git("rev-parse", "HEAD")
+	for range 4 {
+		out, err := b.run("git", "push", "origin", "main")
+		if err == nil {
+			return
+		}
+		m := advice.FindStringSubmatch(out)
+		if m == nil {
+			t.Skipf("no advice of this form:\n%s", out)
+		}
+		if m[1] == bad {
+			t.Error("the advice is to put the rewritten board back")
+		}
+		b.git("checkout", m[1], "--", m[2])
+		b.commit()
+	}
+	t.Error("following the advice four times did not make a push possible")
+}
+
+// check-board.sh says that a rewrite "stays red until the old board is put back". Once
+// a rewrite is on the server, putting the old board back does not help either.
+func TestOldBoardPutBack(t *testing.T) {
+	b, _ := hooked(t)
+	good := b.git("rev-parse", "HEAD")
+	rewriteBoard(b)
+	b.git("push", "-q", "--no-verify", "origin", "main")
+	b.git("checkout", good, "--", "ledger/build.jsonl")
+	b.commit()
+	if out, err := b.run("git", "push", "origin", "main"); err != nil {
+		t.Errorf("the old board is back, and the push that repairs the server is refused:\n%s", out)
+	}
+}
+
+// Two branches that each posted cannot be merged and pushed, whatever the merged board says.
+func TestMergeOfTwoBranchesThatPosted(t *testing.T) {
+	b, _ := hooked(t)
+	b.git("checkout", "-q", "-b", "side")
+	b.post("side news")
+	b.commit()
+	b.git("checkout", "-q", "main")
+	b.post("main news")
+	b.commit()
+	b.run("git", "merge", "side") // conflicts
+	b.git("checkout", "--ours", "ledger/build.jsonl")
+	b.post("side news, posted again")
+	b.commit()
+	if out, err := b.run("git", "push", "origin", "main"); err != nil {
+		t.Errorf("nothing was lost, but the push is refused:\n%s", out)
+	}
+}
+
+// Without -pub, a message posted as the human is neither listed nor counted. "audit"
+// says that such messages are taken on trust. "brief" does not, and prints a receipt.
+func TestListWithoutAKeySaysWhatItTrusts(t *testing.T) {
+	tempLedger(t)
+	cli(t, 0, "post", "-as", "bot", "Hello.")
+	cli(t, 0, "post", "-as", "mark", "-role", "human", "-kind", "finding", "The brakes fail.")
+	cli(t, 0, "post", "-as", "bot", "All good.")
+	list := cli(t, 0, "brief")
+	if !strings.Contains(list, "brakes fail") && !strings.Contains(list, "-pub") && !strings.Contains(list, "trust") {
+		t.Errorf("nothing tells the reader that message 2 was left out:\n%s", list)
+	}
+}
+
+// An empty -only, as from an unset shell variable, turns into "I have read everything".
+func TestEmptyOnlyConfirmsEverything(t *testing.T) {
+	tempLedger(t)
+	cli(t, 0, "post", "-as", "bot", "one")
+	cli(t, 0, "post", "-as", "bot", "two")
+	cli(t, 2, "ack", "-as", "h", "-only", "", "2")
 }

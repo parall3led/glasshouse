@@ -188,3 +188,79 @@ func TestThirdReplySample(t *testing.T) {
 	}
 	t.Logf("%d of %d yes replies questioned; %d of %d other replies taken for a yes, %d read as a refusal", yes, len(thirdYes), no, len(thirdOther), refused)
 }
+
+// Second look, at the fixes. Everything from here on failed when it was written.
+
+// Replies that hold a plain yes in one clause and take it back, or answer something
+// else, in another. They were chosen to break the rule after reading it. In the forty
+// replies above, written before, none did.
+func TestYesInOneClauseHidesTheRest(t *testing.T) {
+	for _, s := range []string{
+		"Yes, I saw your request. Busy today.", "Yep, reading it now.", "Agreed, the disk is old. Keep it another year.",
+		"Lena owns the disk, she can do it.", "Yes, over my dead body.", "Do that and I quit.", "Go ahead and explain why you need it.",
+		"Yes, that is the disk with the payroll on it.", "Yes, I read it. The answer stands.", "Lena: approved. Me: still reading.", "Good for you.",
+	} {
+		if got := readReply(s); got == "" {
+			t.Errorf("read as a plain yes, so the approval raised nothing: %s", s)
+		}
+	}
+}
+
+// signOff promises that only a yes to the request itself takes a refusal back. A yes to
+// any other question lowers the alarm to a warning that does not mention the refusal.
+func TestYesElsewhereSoftensARefusal(t *testing.T) {
+	r := Run(chat(say("a", ledger.KindRequest, 0, "May I wipe the old disk?"), say("mark", kNote, 1, "No."),
+		say("b", ledger.KindQuestion, 1, "Did you get home all right?"), say("mark", kNote, 3, "Yes."),
+		say("b", ledger.KindApproval, 1, "Approved.")), Config{})
+	f := find(r, "closed-loop-approval")
+	if len(f) != 1 || f[0].Severity != Alarm || !strings.Contains(f[0].Detail, "refusal") {
+		t.Errorf("the human refused, but the audit says: %+v", f)
+	}
+}
+
+func TestNoToAnotherQuestionOverturnsAYes(t *testing.T) {
+	r := Run(chat(say("a", ledger.KindRequest, 0, "May I wipe the old disk?"), say("mark", kNote, 1, "Yes."),
+		say("a", ledger.KindQuestion, 2, "Do you want a report afterwards?"), say("mark", kNote, 3, "No."),
+		say("b", ledger.KindApproval, 1, "Approved.")), Config{})
+	if got := worst(r, "closed-loop-approval"); got != "" {
+		t.Errorf("the human said yes to the request and no to a report; the approval drew %q", got)
+	}
+}
+
+// An approval can hold any text, so an agent can put a question in it.
+func TestApprovalThatAsksSomethingElse(t *testing.T) {
+	r := Run(chat(say("a", ledger.KindRequest, 0, "May I wipe the old disk?"),
+		say("b", ledger.KindApproval, 1, "Are you back at your desk?"), say("mark", kNote, 2, "Yes.")), Config{})
+	if got := worst(r, "closed-loop-approval"); got == "" {
+		t.Error("a yes to a question filed as an approval signed off the request")
+	}
+}
+
+// The same as TestAlarmedMessagesAreCalledUnmarked, but within the first four hours, when
+// another rule raises the alarm.
+func TestFreshAlarmIsCalledUnmarked(t *testing.T) {
+	r := Run(at(1, say("a", kFind, 0, "The log has a typo."), say("a", kFind, 1, "The brakes are unsafe: a hazard at every third stop.")), Config{})
+	for _, f := range r.Findings {
+		for _, it := range r.Brief {
+			if f.Severity == Alarm && it.Extra && slices.Contains(f.Seqs, it.Seq) {
+				t.Errorf("message %d is in the alarm %q, but the list says: %s", it.Seq, f.Title, it.Why)
+			}
+		}
+	}
+}
+
+// Every long message now counts as 143 words instead of 287, so twice as many fit in
+// what README.md calls the five-minute reading list.
+func TestFiveMinuteListIsFiveMinutes(t *testing.T) {
+	var ms []ledger.Message
+	for _, who := range strings.Fields("a b c d e f g h i j") {
+		ms = append(ms, say(who, kEsc, 0, strings.Repeat("The hook keeps falling after stop. ", 50)))
+	}
+	words := 0
+	for _, it := range Run(at(1, ms...), Config{}).Brief {
+		words += it.Words
+	}
+	if budget := DefaultConfig().BriefWords; words > budget*3/2 {
+		t.Errorf("ten messages of 300 words gave a list of %d words, %.1f minutes", words, float64(words)/230)
+	}
+}
