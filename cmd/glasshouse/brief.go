@@ -63,6 +63,9 @@ func printConfirm(out io.Writer, msgs []ledger.Message, r audit.Report, keyed bo
 // printLeftOut says how much the list does not cover. The list can miss the one
 // message that matters, so the human should know when reading it all is cheap.
 func printLeftOut(out io.Writer, r audit.Report) {
+	if r.OnTrust > 0 {
+		fmt.Fprintf(out, "\nTaken on trust and not listed: %s posted as a human. An agent can post as you; use -pub to check.\n", plural(r.OnTrust, "message"))
+	}
 	if r.BriefLeftOut == 0 {
 		return
 	}

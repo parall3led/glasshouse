@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -109,6 +110,25 @@ func TestPrePushHook(t *testing.T) {
 		b.post("message 2 was a mistake")
 		b.commit()
 		push(b, true, "All checks passed", "origin", "main")
+	})
+	t.Run("copies of a killed run are removed", func(t *testing.T) {
+		b, _ := start(t)
+		old := hookEnv
+		defer func() { hookEnv = old }()
+		dir := t.TempDir()
+		hookEnv = append(slices.Clone(old), "TMPDIR="+dir)
+		dead, alive := filepath.Join(dir, "glasshouse-push.dead"), filepath.Join(dir, "glasshouse-push.alive")
+		for d, pid := range map[string]int{dead: 1 << 30, alive: os.Getpid()} {
+			os.Mkdir(d, 0o755)
+			os.WriteFile(filepath.Join(d, "pid"), []byte(fmt.Sprint(pid)), 0o644)
+		}
+		b.git("worktree", "add", "-q", "--detach", filepath.Join(dead, "tree"))
+		b.post("two")
+		b.commit()
+		push(b, true, "All checks passed", "origin", "main")
+		if left, _ := os.ReadDir(dir); len(left) != 1 || left[0].Name() != "glasshouse-push.alive" {
+			t.Errorf("left: %v", left)
+		}
 	})
 	t.Run("several branches, a new one and a deleted one", func(t *testing.T) {
 		b, server := start(t)

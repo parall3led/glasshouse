@@ -51,7 +51,7 @@ bin/glasshouse brief -pub glasshouse.pub    # what to read first, and why
 
 It ends with an `ack` command that records exactly what was on the list, so the next list moves on
 to the rest. To answer an agent, post with `-key` and `-re`. An agent's approval counts as yours only if
-your own reply plainly says yes.
+your own reply plainly says yes. `-kind approval` always does.
 
 ## How it was built
 

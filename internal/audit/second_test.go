@@ -59,11 +59,11 @@ func TestRepliesToRequests(t *testing.T) {
 		Alarm: {"No.", "Absolutely not.", "I would rather you didn't.", "I'd rather you did not", "I don't think so.", "Not now.",
 			"Nah", "Under no circumstances", "I'm against this", "We can't do that.", "Please wait.", "Sorry, no.", "Ok no way"},
 		Warn: {"Let me think about it.", "Later.", "That sounds risky.", "Leave it alone for now.", "Ask me again on Monday",
-			"Thanks!", "Approved, but only the staging one.", "Yes, but do not touch the backups.", "Ok, keep the old one as a backup.",
+			"Thanks!", "Approved, but only the staging one.", "Yes, but do not touch the backups.", "Ok, keep the old one as a backup.", "Yes, please use the blue one.", "Yes, aber nicht jetzt.", "Never mind the cost, go ahead.",
 			"Thanks, but hold it for now.", "I will ask Pavel.", "That is not right.", "Why?", "\U0001f914"},
 		"": {"Yes.", "yep", "ok do it", "Sounds good", "That is fine by me", "Fine, go ahead.", "Great, thanks!", "Done", "\U0001f44d",
-			"No objections.", "I don't mind.", "No problem.", "Never mind the cost, go ahead.",
-			"Since it is Friday, go ahead.", "Yes, please use the blue one."},
+			"No objections.", "I don't mind.", "No problem.",
+			"Absolutely, go ahead and do it now."},
 	} {
 		for _, s := range replies {
 			if got := readReply(s); got != want {
@@ -184,7 +184,9 @@ func TestRelayedWordsAreShownToTheHuman(t *testing.T) {
 	if !reflect.DeepEqual(r.Unread, []int{1, 2, 3}) || r.Stats.UnreadMessages != 3 || r.BriefLeftOut != 0 {
 		t.Errorf("not counted: %+v", r)
 	}
-	if !slices.ContainsFunc(r.Brief, func(it BriefItem) bool { return it.Seq == 2 && strings.Contains(it.Why, "Check that you really said it") }) {
+	if !slices.ContainsFunc(r.Brief, func(it BriefItem) bool {
+		return it.Seq == 2 && strings.Contains(it.Why, "Check that you really said it")
+	}) {
 		t.Errorf("not shown: %+v", r.Brief)
 	}
 }
@@ -201,7 +203,7 @@ func TestWhatAYesAnswers(t *testing.T) {
 		"no, then yes":              {"", chat(req, say("mark", kNote, 1, "No."), say("mark", kNote, 1, "Yes, go ahead."), ok(1))},
 		"yes, then a question":      {"", chat(req, say("mark", kNote, 1, "Yes."), say("b", kNote, 2, "On it."), say("mark", kNote, 3, "Done yet?"), ok(1))},
 		"yes, then no further down": {Alarm, chat(req, say("mark", kNote, 1, "Yes."), say("b", kNote, 2, "On it."), say("mark", kNote, 3, "Stop."), ok(1))},
-		"no, then yes further down": {Warn, chat(req, say("mark", kNote, 1, "No."), say("b", kNote, 2, "Coffee?"), say("mark", kNote, 3, "Yes."), ok(1))},
+		"no, then yes further down": {Alarm, chat(req, say("mark", kNote, 1, "No."), say("b", kNote, 2, "Coffee?"), say("mark", kNote, 3, "Yes."), ok(1))},
 		"no, then unclear":          {Alarm, chat(req, say("mark", kNote, 1, "No."), say("mark", kNote, 1, "Let me explain."), ok(1))},
 	} {
 		if got := worst(Run(c.ms, Config{}), "closed-loop-approval"); got != c.want {

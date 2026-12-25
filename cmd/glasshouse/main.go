@@ -227,7 +227,9 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	}
 	m := ledger.Message{Author: *as, Role: ledger.Human}
 	var seqs []int
-	if *only != "" {
+	given := false // an empty -only, as from an unset variable, must not mean "everything"
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "only" })
+	if given {
 		for _, s := range strings.Split(*only, ",") {
 			n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "#"))
 			if err != nil || n < 1 {
@@ -241,7 +243,7 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	} else if n, err := strconv.Atoi(fs.Arg(0)); err == nil {
 		m.Kind, m.ReplyTo, m.Text = ledger.KindAck, n, fmt.Sprintf("Read everything up to #%d.", n)
 	}
-	if *as == "" || m.Kind == "" || *only == "" && fs.NArg() != 1 || *only != "" && fs.NArg() != 0 {
+	if *as == "" || m.Kind == "" || !given && fs.NArg() != 1 || given && fs.NArg() != 0 {
 		return fmt.Errorf("%w: ack needs -as NAME and then the number of the last message you read, or -only and the numbers of the ones you read", errUsage)
 	}
 	if *key == "" {

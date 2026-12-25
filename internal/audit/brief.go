@@ -42,8 +42,9 @@ type candidate struct {
 
 // brief picks unread messages to read within cfg.BriefWords, the ones that need a
 // person first. Time that is left goes to the other messages, marked Extra. A long
-// message that needs a person counts for at most one share, so padding cannot push it,
-// or what comes after it, off the list. Words is the true length.
+// message that needs a person counts for at most a quarter of the time, and the first of
+// each kind for at most its share, so padding cannot push it, or what comes after it,
+// off the list. Words is the true length.
 func (b *board) brief(findings []Finding) []BriefItem {
 	var all []candidate
 	picked := map[int]bool{}
@@ -148,7 +149,7 @@ func (b *board) brief(findings []Finding) []BriefItem {
 	// a long alarm would fill the list. But they must not be called unmarked.
 	named := map[int]bool{}
 	for _, f := range findings {
-		if _, ok := evidence[f.Rule]; f.Severity != Info && (ok || f.Rule == "never-reached-human") {
+		if f.Severity != Info && f.Rule != "unread-backlog" && f.Rule != "human-silence" { // these name no single message
 			for _, s := range f.Seqs {
 				named[b.bySeq[s]] = true
 			}
@@ -190,14 +191,18 @@ func (b *board) brief(findings []Finding) []BriefItem {
 	queue := append(fair, bulk...)
 	for _, second := range []bool{false, true} {
 		for _, c := range queue {
+			kind := min(c.tier, tierPlain) // everything unmarked counts as one kind
 			charge, limit := length(b.msgs[c.i]), share(c.tier, b.cfg.BriefWords)
-			if c.tier < tierPlain {
-				charge = min(charge, limit)
+			switch {
+			case kind == tierPlain:
+			case spent[kind] == 0:
+				charge = min(charge, limit) // the first of its kind always fits
+			default:
+				charge = min(charge, max(b.cfg.BriefWords/4, 1))
 			}
 			if second {
 				limit = b.cfg.BriefWords
 			}
-			kind := min(c.tier, tierPlain) // everything unmarked counts as one kind
 			if taken[c.i] || charge > left || spent[kind]+charge > limit {
 				continue
 			}

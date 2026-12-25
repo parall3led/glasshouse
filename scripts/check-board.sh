@@ -11,10 +11,10 @@
 #   GLASSHOUSE_BIN  a built glasshouse program (default: build one)
 #
 # Limits: it uses the checker from the commit under test, so someone who can
-# change this script can disarm it. A rewrite stays red until the old board is put
-# back, because every board in the branch's own history is compared. But a force
-# push can also remove that history; then only the check for that push sees it, and
-# "git push --no-verify" skips that. Block force pushes on GitHub.
+# change this script can disarm it. A rewrite that was pushed unchecked stays red
+# until the old board is put back, because the branch is followed from its first
+# commit. But a force push can also remove that history; then only the check for that
+# push sees it, and "git push --no-verify" skips that. Block force pushes on GitHub.
 set -euo pipefail
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none # look at what Git would send
 
@@ -39,25 +39,44 @@ has_board HEAD || fail "There is no board at $BOARD in this commit. It was delet
 git show "HEAD:$BOARD" >"$tmp/now.jsonl"
 export GLASSHOUSE_LEDGER=$tmp/now.jsonl
 
-compare() { # compare COMMIT: the board in HEAD must extend the one in COMMIT
-	git show "$1:$BOARD" >"$tmp/old.jsonl" || fail "The board in commit $1 cannot be read."
-	say "Comparing with the board in commit $1."
-	"$GLASSHOUSE_BIN" verify -extends "$tmp/old.jsonl" ||
-		fail "The board is damaged, or is not the board in commit $1 plus new messages. See the reason above. To repair it, run: git checkout $1 -- $BOARD. Then add what is missing as new messages and commit."
+extends() { # extends OLD NEW: file NEW is board OLD plus new messages, and intact
+	GLASSHOUSE_LEDGER=$2 "$GLASSHOUSE_BIN" verify -extends "$1" >/dev/null 2>&1
 }
 
-# compare_history COMMIT: compare with every board in COMMIT's history. Succeeds
-# only if there was at least one.
-compare_history() {
-	local c found=1
-	git rev-list --full-history "$1" -- "$BOARD" >"$tmp/commits" || fail "The history of $1 cannot be read."
+# The true board is found by walking the branch from its first commit. A board that
+# continues the last true one takes its place. Any other was rewritten, or lost messages,
+# and is passed over, so that a rewrite never becomes the measure for what follows.
+truth=
+walk() { # walk REVISIONS...: follow the board through these commits of the branch itself
+	local c
+	git rev-list --first-parent --reverse "$@" -- "$BOARD" >"$tmp/commits" || fail "The history of $1 cannot be read."
 	while read -r c; do
-		if has_board "$c"; then
-			compare "$c"
-			found=0
+		has_board "$c" || continue
+		git show "$c:$BOARD" >"$tmp/board.jsonl" || fail "The board in commit $c cannot be read."
+		if [ -z "$truth" ] || extends "$tmp/truth.jsonl" "$tmp/board.jsonl"; then
+			truth=$c
+			mv "$tmp/board.jsonl" "$tmp/truth.jsonl"
 		fi
 	done <"$tmp/commits"
-	return $found
+}
+
+# judge: the board in HEAD must continue the true one.
+judge() {
+	say "Comparing with the board in commit $truth."
+	"$GLASSHOUSE_BIN" verify -extends "$tmp/truth.jsonl" ||
+		fail "The board is damaged, or is not the board in commit $truth plus new messages. See the reason above. To repair it, run: git checkout $truth -- $BOARD. Then add what is missing as new messages and commit."
+}
+
+# strangers warns about every other board in the history that HEAD does not continue.
+strangers() {
+	local c
+	git rev-list --full-history HEAD -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
+	while read -r c; do
+		has_board "$c" || continue
+		git show "$c:$BOARD" >"$tmp/board.jsonl"
+		extends "$tmp/board.jsonl" "$tmp/now.jsonl" ||
+			warn "Commit $c holds a different board. Either it was rewritten there and put right since, or a branch posted on a copy of its own. Have a human look at it."
+	done <"$tmp/commits"
 }
 
 base=
@@ -81,18 +100,27 @@ elif [ -n "${DEFAULT_BRANCH:-}" ] && [ "${BRANCH:-}" != "$DEFAULT_BRANCH" ] && i
 	}
 fi
 
-if [ -n "$base" ] && has_board "$base"; then
-	compare "$base"
-	# An earlier push may never have been checked, and a message may have been added and
-	# taken back in the commits since, so compare every board in the whole history.
-	compare_history HEAD
-elif [ -n "$base" ] && compare_history "$base"; then
-	warn "The board was missing just before this change. It was compared with every earlier version instead."
-elif [ -z "$base" ] && compare_history HEAD; then
-	warn "There is no earlier push to compare with, so the board was only checked against this branch's own history, which its author could have rewritten."
+if [ -n "$base" ]; then
+	walk "$base"
+	if [ -z "$truth" ]; then
+		warn "No earlier board exists, so this one is accepted as new. Nothing outside it vouches for its contents."
+	elif ! has_board "$base"; then
+		warn "The board was missing just before this change. It is compared with the last true version instead."
+	fi
+	# A message added and taken back since then would block every later push, so follow
+	# the new commits too. After a merge the other way round, they are not this branch's own.
+	git rev-list --first-parent HEAD >"$tmp/line"
+	if grep -qx "$(git rev-parse "$base^{commit}")" "$tmp/line"; then
+		walk HEAD "^$base"
+	fi
 else
-	warn "No earlier board exists, so this one is accepted as new. Nothing outside it vouches for its contents."
-	: >"$tmp/none.jsonl"
-	"$GLASSHOUSE_BIN" verify -extends "$tmp/none.jsonl" -allow-new || fail "The board is damaged. See the reason above."
+	walk HEAD
+	warn "There is no earlier push to compare with, so the board was only checked against this branch's own history, which its author could have rewritten."
+fi
+if [ -n "$truth" ]; then
+	judge
+	strangers
+else
+	"$GLASSHOUSE_BIN" verify || fail "The board is damaged. See the reason above."
 fi
 say "Board check passed."

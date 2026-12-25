@@ -5,8 +5,8 @@
 # Git gives the name of the remote, and on standard input one line for each branch:
 # local name, local commit, remote name, remote commit. All zeros means "none".
 #
-# Limits: "git push --no-verify" skips this, a clone without the hook never runs it,
-# and it uses the scripts on disk, so whoever can edit them can disarm it.
+# Limits: "git push --no-verify" skips this, a clone without the hook never runs it, and
+# whoever controls the shell that pushes (its PATH, BASH_ENV, or these scripts) can disarm it.
 set -euo pipefail
 
 scripts=$(cd "$(dirname "$0")" && pwd)
@@ -19,16 +19,23 @@ unset BOARD GLASSHOUSE_BIN GLASSHOUSE_LEDGER PR_BASE BEFORE GOFLAGS BASH_ENV CDP
 # "git replace" and grafts show one thing here while Git sends another.
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
 cd "$repo"
-git worktree prune # copies of an earlier run that was killed
 
-tmp=$(mktemp -d)
-cleanup() {
-	git worktree list --porcelain | sed -n "s|^worktree \(.*/$(basename "$tmp")/.*\)|\1|p" | while read -r w; do
+# remove FOLDER: delete the copies in it, and the folder. Git may know it by another path.
+remove() {
+	git worktree list --porcelain | sed -n "s|^worktree \(.*/$(basename "$1")/.*\)|\1|p" | while read -r w; do
 		git worktree remove --force "$w"
 	done
-	rm -rf "$tmp"
+	rm -rf "$1"
 }
-trap cleanup EXIT
+where=${TMPDIR:-/tmp}
+for old in "${where%/}"/glasshouse-push.*; do # left by a run that was killed
+	if [ -O "$old" ] && [ -f "$old/pid" ] && ! kill -0 "$(cat "$old/pid")" 2>/dev/null; then
+		remove "$old"
+	fi
+done
+tmp=$(mktemp -d "${where%/}/glasshouse-push.XXXXXX")
+trap 'remove "$tmp"' EXIT
+echo $$ >"$tmp/pid"
 trap 'exit 1' HUP INT TERM
 
 refuse() {
