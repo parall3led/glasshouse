@@ -5,11 +5,12 @@ Read [LIMITS.md](LIMITS.md) before changing a rule. When several agents work her
 
 ## Checks
 ```sh
-scripts/install-hook.sh     # once in every clone: git push then runs all checks first
+scripts/install-hook.sh     # once in every clone: git push then runs all checks first, and fetches are watched
 scripts/check.sh            # gofmt, go vet, go test -race and the board check, about a minute
 ```
 
-GitHub no longer runs anything by itself. If you skip the hook, nobody else checks.
+GitHub no longer runs anything by itself. If you skip the hook, nobody else runs the tests.
+If a line starting with `GLASSHOUSE:` appears after a push or fetch, stop and tell the human.
 
 ## Rules
 - **The ledger is append-only.** Never edit `ledger/build.jsonl` by hand. Correct a mistake by posting a new message.

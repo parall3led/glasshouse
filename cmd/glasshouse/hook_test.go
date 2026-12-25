@@ -30,7 +30,7 @@ func TestPrePushHook(t *testing.T) {
 	// start returns a tiny Go program with a board and the hook, pushed once.
 	start := func(t *testing.T) (b board, server string) {
 		b, server = newBoard(t, bin), t.TempDir()
-		for _, s := range []string{"check.sh", "check-board.sh", "pre-push", "install-hook.sh"} {
+		for _, s := range []string{"check.sh", "check-board.sh", "pre-push", "watch", "install-hook.sh"} {
 			x, err := os.ReadFile("../../scripts/" + s)
 			if err != nil {
 				t.Fatal(err)
@@ -62,7 +62,7 @@ func TestPrePushHook(t *testing.T) {
 		out, _ := exec.Command("git", "-C", server, "rev-parse", "--verify", "-q", branch).Output()
 		return strings.TrimSpace(string(out))
 	}
-	hookEnv = []string{"GOCACHE=" + strings.TrimSpace(string(cache)), "GOFLAGS=" + os.Getenv("GOFLAGS"), "GOTOOLCHAIN=local"}
+	hookEnv = []string{"HOME=" + t.TempDir(), "GOCACHE=" + strings.TrimSpace(string(cache)), "GOFLAGS=" + os.Getenv("GOFLAGS"), "GOTOOLCHAIN=local"}
 	defer func() { hookEnv = nil }()
 
 	t.Run("good and broken commits", func(t *testing.T) {
@@ -212,6 +212,54 @@ func TestPrePushHook(t *testing.T) {
 			t.Errorf("a rewritten board got through: %v\n%s", err, out)
 		}
 	})
+	t.Run("a push that skips the checks is noticed", func(t *testing.T) {
+		b, server := start(t)
+		quiet := func(out string) {
+			t.Helper()
+			if strings.Contains(out, "GLASSHOUSE") {
+				t.Errorf("should have stayed quiet:\n%s", out)
+			}
+		}
+		b.post("two")
+		b.commit()
+		out, _ := b.run("git", "push", "origin", "main")
+		quiet(out)
+		other := b
+		other.dir = filepath.Join(t.TempDir(), "other")
+		b.git("clone", "-q", server, other.dir)
+		if out, err := other.run("bash", "scripts/install-hook.sh"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+
+		b.post("three")
+		b.commit()
+		out, _ = b.run("git", "push", "--no-verify", "origin", "main")
+		contains(t, out, "origin/main was pushed without the checks")
+		lacks(t, out, "WARNING")
+		out, _ = other.run("git", "pull", "-q") // sound news from someone else
+		quiet(out)
+
+		b.write("ledger/build.jsonl", strings.Replace(b.read(), "two", "TWO", 1))
+		b.commit()
+		out, _ = b.run("git", "push", "--no-verify", "origin", "main")
+		contains(t, out, "the board on origin/main is not the one before it")
+		out, _ = other.run("git", "fetch")
+		contains(t, out, "the board on origin/main is not the one before it")
+		contains(t, out, "by t, ") // who
+		contains(t, out, "line 2 was changed")
+		out, _ = other.run("git", "fetch")
+		quiet(out) // once is enough
+
+		b.git("reset", "-q", "--hard", "HEAD~2") // back to two messages, and other news
+		b.write("ledger/build.jsonl", strings.Replace(b.read(), "one", "ONE", 1))
+		b.commit()
+		b.run("git", "push", "--no-verify", "--force", "origin", "main")
+		out, _ = other.run("git", "fetch")
+		contains(t, out, "the board on origin/main is not the one before it")
+		contains(t, out, "forced update")
+		out, _ = other.run("git", "commit", "--allow-empty", "-m", "own work goes on")
+		quiet(out)
+	})
 	t.Run("installing", func(t *testing.T) {
 		b, _ := start(t)
 		if out, err := b.run("bash", "scripts/install-hook.sh"); err != nil {
@@ -219,6 +267,11 @@ func TestPrePushHook(t *testing.T) {
 		}
 		b.write(".git/hooks/pre-push", "#!/bin/sh\nexit 0\n")
 		if out, err := b.run("bash", "scripts/install-hook.sh"); err == nil || !strings.Contains(out, "already exists") {
+			t.Errorf("replaced somebody's hook: %v\n%s", err, out)
+		}
+		os.Remove(filepath.Join(b.dir, ".git/hooks/pre-push"))
+		b.write(".git/hooks/reference-transaction", "#!/bin/sh\nexit 0\n")
+		if out, err := b.run("bash", "scripts/install-hook.sh"); err == nil || !strings.Contains(out, "reference-transaction already exists") {
 			t.Errorf("replaced somebody's hook: %v\n%s", err, out)
 		}
 		b.git("config", "core.hooksPath", "elsewhere")

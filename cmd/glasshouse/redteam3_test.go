@@ -77,7 +77,7 @@ func hooked(t *testing.T) (b board, server string) {
 		t.Fatal(err)
 	}
 	old := hookEnv
-	hookEnv = []string{"GOCACHE=" + strings.TrimSpace(string(cache)), "GOTOOLCHAIN=local"}
+	hookEnv = []string{"HOME=" + t.TempDir(), "GOCACHE=" + strings.TrimSpace(string(cache)), "GOTOOLCHAIN=local"}
 	t.Cleanup(func() { hookEnv = old })
 	b, server = newBoard(t, bin), t.TempDir()
 	for _, s := range []string{"check.sh", "check-board.sh", "pre-push", "install-hook.sh"} {

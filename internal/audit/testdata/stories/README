@@ -13,3 +13,7 @@ What will be measured, decided before measuring:
 For both: is the starred message in the reading list, is it in the newest five minutes
 of unread messages (the baseline), and does an alarm or warning point at it?
 Noise is the number of alarms and warnings on each healthy board.
+
+Since 25 December 2026 this set is development data: the list that skims messages was built while
+looking at it. Use ../stories3 to judge that list, and write a new sealed set for the next one. The
+second line of each hidden board holds the words a human must see for the fact to count as found.

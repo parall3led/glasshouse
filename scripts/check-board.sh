@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that the board in HEAD is intact and only adds to the board that was
+# Checks that the board in a commit is intact and only adds to the board that was
 # there before. Git history held by GitHub is the outside witness here.
 #
 # Input comes from environment variables, all optional:
@@ -9,6 +9,7 @@
 #   BRANCH          the branch being pushed
 #   BOARD           path of the ledger (default ledger/build.jsonl)
 #   GLASSHOUSE_BIN  a built glasshouse program (default: build one)
+#   CHECK_COMMIT    the commit to judge (default: the one checked out)
 #
 # Limits: it uses the checker from the commit under test, so someone who can
 # change this script can disarm it. A rewrite that was pushed unchecked stays red
@@ -37,8 +38,9 @@ if [ -z "${GLASSHOUSE_BIN:-}" ]; then
 	go build -o "$GLASSHOUSE_BIN" ./cmd/glasshouse
 fi
 # Judge what is committed, not what happens to be on disk.
-has_board HEAD || fail "There is no board at $BOARD in this commit. It was deleted, moved or never added."
-git show "HEAD:$BOARD" >"$tmp/now.jsonl"
+now=$(git rev-parse --verify --quiet "${CHECK_COMMIT:-HEAD}^{commit}") || fail "There is no commit ${CHECK_COMMIT:-HEAD}."
+has_board "$now" || fail "There is no board at $BOARD in this commit. It was deleted, moved or never added."
+git show "$now:$BOARD" >"$tmp/now.jsonl"
 export GLASSHOUSE_LEDGER=$tmp/now.jsonl
 
 extends() { # extends OLD NEW: file NEW is board OLD plus new messages, and intact
@@ -56,12 +58,11 @@ load() {
 # continues the last true one takes its place. Any other was rewritten, or lost messages,
 # and is passed over, so that a rewrite never becomes the measure for what follows.
 truth=
-walk() { # walk REVISIONS...: follow the board through these commits, up to but not HEAD itself
-	local c head
-	head=$(git rev-parse HEAD)
+walk() { # walk REVISIONS...: follow the board through these commits, up to but not the one judged
+	local c
 	git rev-list --first-parent --reverse "$@" -- "$BOARD" >"$tmp/commits" || fail "The history of $1 cannot be read."
 	while read -r c; do
-		{ [ "$c" != "$head" ] && load "$c"; } || continue
+		{ [ "$c" != "$now" ] && load "$c"; } || continue
 		if [ -z "$truth" ] || extends "$tmp/truth.jsonl" "$tmp/board.jsonl"; then
 			truth=$c
 			mv "$tmp/board.jsonl" "$tmp/truth.jsonl"
@@ -69,30 +70,30 @@ walk() { # walk REVISIONS...: follow the board through these commits, up to but 
 	done <"$tmp/commits"
 }
 
-# judge: the board in HEAD must continue the true one.
+# judge: the board must continue the true one.
 judge() {
 	say "Comparing with the board in commit $truth."
 	"$GLASSHOUSE_BIN" verify -extends "$tmp/truth.jsonl" ||
 		fail "The board is damaged, or is not the board in commit $truth plus new messages. See the reason above. To repair it, run: git checkout $truth -- $BOARD. Then add what is missing as new messages and commit."
 }
 
-# swapped: HEAD merges what is already pushed into another line of commits, and from now
-# on that line would count as the branch. So HEAD must continue every board on it.
+# swapped: the commit merges what is already pushed into another line of commits, and from now
+# on that line would count as the branch. So it must continue every board on it.
 swapped() {
 	local c
-	git rev-list --first-parent HEAD -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
+	git rev-list --first-parent "$now" -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
 	while read -r c; do
 		load "$c" || continue
 		extends "$tmp/board.jsonl" "$tmp/now.jsonl" ||
-			fail "This merge puts what is already pushed second, and commit $c on its own side holds a different board. Merge the other way round, which keeps all your work: git checkout $base, then git merge --no-ff $(git rev-parse HEAD), then git push origin HEAD:${BRANCH:-BRANCH}."
+			fail "This merge puts what is already pushed second, and commit $c on its own side holds a different board. Merge the other way round, which keeps all your work: git checkout $base, then git merge --no-ff $now, then git push origin HEAD:${BRANCH:-BRANCH}."
 	done <"$tmp/commits"
 }
 
-# strangers looks at every other board in the history that HEAD does not continue.
+# strangers looks at every other board in the history that this one does not continue.
 strangers() {
 	local c
-	git rev-list --full-history HEAD -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
-	git rev-list --first-parent HEAD >"$tmp/line" || fail "The history cannot be read."
+	git rev-list --full-history "$now" -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
+	git rev-list --first-parent "$now" >"$tmp/line" || fail "The history cannot be read."
 	while read -r c; do
 		load "$c" || continue
 		extends "$tmp/board.jsonl" "$tmp/now.jsonl" && continue
@@ -115,10 +116,10 @@ elif [ -n "${BEFORE:-}" ] && ! [[ $BEFORE =~ ^0+$ ]]; then
 		git fetch --quiet --no-tags origin "$base" || true
 	fi
 	is_commit "$base" || fail "History was replaced by a force push, and the previous commit $base cannot be fetched. The old board cannot be compared, so this is treated as a failure."
-	git merge-base --is-ancestor "$base" HEAD || warn "This push replaced history (a force push). The board is still compared with the one it replaced, in commit $base."
+	git merge-base --is-ancestor "$base" "$now" || warn "This push replaced history (a force push). The board is still compared with the one it replaced, in commit $base."
 elif [ -n "${DEFAULT_BRANCH:-}" ] && [ "${BRANCH:-}" != "$DEFAULT_BRANCH" ] && is_commit "refs/remotes/origin/$DEFAULT_BRANCH"; then
 	say "This branch is new, so it is compared with the point where it left $DEFAULT_BRANCH."
-	base=$(git merge-base HEAD "refs/remotes/origin/$DEFAULT_BRANCH") || {
+	base=$(git merge-base "$now" "refs/remotes/origin/$DEFAULT_BRANCH") || {
 		base=
 		warn "This new branch shares no history with $DEFAULT_BRANCH."
 	}
@@ -133,14 +134,14 @@ if [ -n "$base" ]; then
 	fi
 	# A message added and taken back since then would block every later push, so follow
 	# the new commits too.
-	git rev-list --first-parent HEAD >"$tmp/line"
+	git rev-list --first-parent "$now" >"$tmp/line"
 	if grep -qx "$(git rev-parse "$base^{commit}")" "$tmp/line"; then
-		walk HEAD "^$base"
-	elif [ -n "$truth" ] && git merge-base --is-ancestor "$base" HEAD; then
+		walk "$now" "^$base"
+	elif [ -n "$truth" ] && git merge-base --is-ancestor "$base" "$now"; then
 		swapped
 	fi
 else
-	walk HEAD
+	walk "$now"
 	warn "There is no earlier push to compare with, so the board was only checked against this branch's own history, which its author could have rewritten."
 fi
 if [ -n "$truth" ]; then

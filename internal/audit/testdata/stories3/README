@@ -1,0 +1,16 @@
+Eighteen invented boards, in the same format as ../stories: eight that keep one important fact from
+the human, and ten healthy teams. The second line of each hidden board holds the words of the starred
+message that a human must see to know that something is wrong.
+
+The red-team agent wrote them on 25 December 2026, before the list that skims messages existed, and
+kept them sealed. Their SHA-256 was handed over first and stands in the message of commit 2ffd8f2,
+which holds the finished ranking. To check it:
+
+    LC_ALL=C bash -c 'cat *.txt | sha256sum'
+    ece78ad82a43e8d4aa3d2ad504106115664f2a0cbcb724f4713a39b9c48d4f80
+
+What the author said about it: it knew the list before this one and its results. It revised the set
+for fairness before sealing it, never after measuring. The starred messages still tend to be among the
+longer ones on their own board, so a list should also be compared with reading the longest messages.
+
+It has been used once, to judge that list. For a later change, it is development data like the others.

@@ -15,7 +15,7 @@ repo=$(git rev-parse --show-toplevel)
 # into the copies made below, and into the repositories that the tests create.
 unset $(git rev-parse --local-env-vars)
 # Settings of these scripts, and Go's flags, must not come from whatever the shell holds.
-unset BOARD GLASSHOUSE_BIN GLASSHOUSE_LEDGER PR_BASE BEFORE GOFLAGS BASH_ENV CDPATH
+unset BOARD CHECK_COMMIT GLASSHOUSE_BIN GLASSHOUSE_LEDGER PR_BASE BEFORE GOFLAGS BASH_ENV CDPATH
 # "git replace" and grafts show one thing here while Git sends another.
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
 cd "$repo"
@@ -67,4 +67,7 @@ while read -r _ new name old <&3; do
 	fi
 	(cd "$tree" && BEFORE=$old BRANCH=$branch DEFAULT_BRANCH=main PR_BASE= bash "$scripts/check.sh" board </dev/null) ||
 		refuse "the board check failed for $branch. See above."
+	echo "$commit" >>"$tmp/checked"
 done 3<"$tmp/pushed"
+# scripts/watch reads this list to tell a checked push from one that skipped this hook.
+[ ! -f "$tmp/checked" ] || cat "$tmp/checked" >>"$(git rev-parse --git-common-dir)/glasshouse-checked"
