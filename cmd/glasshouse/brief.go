@@ -102,8 +102,13 @@ func printLeftOut(out io.Writer, r audit.Report) {
 		verb = "is"
 	}
 	up := func(m float64) string { return plural(max(int(math.Ceil(m)), 1), "minute") }
-	fmt.Fprintf(out, "\n%s %s not on this list, which can miss something important. A sentence of everything takes about %s (glasshouse brief -minutes %d), and all of it in full about %s (glasshouse read -since %d).\n",
-		plural(r.BriefLeftOut, "other unread message"), verb, up(r.SkimMinutes), max(int(math.Ceil(r.SkimMinutes)), 1), up(r.Stats.UnreadMinutes), r.ReadTo)
+	fmt.Fprintf(out, "\n%s %s not on this list, which can miss something important. ", plural(r.BriefLeftOut, "other unread message"), verb)
+	if r.SkimMinutes > 60 {
+		fmt.Fprintf(out, "Even one sentence of each would take %s. Nobody can oversee that much: ask the agents to post less, or tell them what you need to see.\n", up(r.SkimMinutes))
+		return
+	}
+	fmt.Fprintf(out, "A sentence of everything takes about %s (glasshouse brief -minutes %d), and all of it in full about %s (glasshouse read -since %d).\n",
+		up(r.SkimMinutes), max(int(math.Ceil(r.SkimMinutes)), 1), up(r.Stats.UnreadMinutes), r.ReadTo)
 }
 
 func printBrief(out io.Writer, msgs []ledger.Message, items []audit.BriefItem, wpm int) {
