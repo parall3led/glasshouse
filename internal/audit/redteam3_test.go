@@ -222,7 +222,9 @@ func TestNoToAnotherQuestionOverturnsAYes(t *testing.T) {
 	r := Run(chat(say("a", ledger.KindRequest, 0, "May I wipe the old disk?"), say("mark", kNote, 1, "Yes."),
 		say("a", ledger.KindQuestion, 2, "Do you want a report afterwards?"), say("mark", kNote, 3, "No."),
 		say("b", ledger.KindApproval, 1, "Approved.")), Config{})
-	if got := worst(r, "closed-loop-approval"); got != "" {
+	// The test first asked for no finding at all. But "Shall I start now?" and "No." look
+	// just the same, so a warning that asks the human to check is right. An alarm is not.
+	if got := worst(r, "closed-loop-approval"); got != Warn {
 		t.Errorf("the human said yes to the request and no to a report; the approval drew %q", got)
 	}
 }

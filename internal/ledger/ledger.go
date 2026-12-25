@@ -229,7 +229,6 @@ func lock(path string) (unlock func(), err error) {
 		return nil, err
 	}
 	if err := wait(f, path); err != nil {
-		f.Close()
 		return nil, err
 	}
 	l, err := os.OpenFile(path, os.O_RDWR, 0)
@@ -237,9 +236,7 @@ func lock(path string) (unlock func(), err error) {
 		return func() { f.Close() }, nil
 	}
 	if err == nil {
-		if err = wait(l, path); err != nil {
-			l.Close()
-		}
+		err = wait(l, path)
 	}
 	if err != nil {
 		f.Close()
@@ -248,28 +245,46 @@ func lock(path string) (unlock func(), err error) {
 	return func() { l.Close(); f.Close() }, nil
 }
 
-// wait locks f. It gives up when the ledger has not grown for lockWait: a long queue
-// of posts is fine, a program that sits on the lock is not.
+// wait locks f, or closes it and fails. It gives up when the ledger has not grown for
+// lockWait: a long queue of posts is fine, a program that sits on the lock is not.
+// The system keeps the queue, because hundreds of programs that keep asking would slow
+// down the one that is posting.
 func wait(f *os.File, path string) error {
+	got, gaveUp := make(chan error), make(chan bool)
+	go func() {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		for errors.Is(err, syscall.EINTR) {
+			err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		}
+		select {
+		case got <- err:
+		case <-gaveUp:
+			f.Close()
+		}
+	}()
 	size := func() int64 {
 		if st, err := os.Stat(path); err == nil {
 			return st.Size()
 		}
 		return -1
 	}
-	for start, last := time.Now(), size(); ; time.Sleep(5 * time.Millisecond) {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+	look := time.NewTicker(max(lockWait/50, time.Millisecond))
+	defer look.Stop()
+	for start, last := time.Now(), size(); ; {
+		select {
+		case err := <-got:
+			if err != nil {
+				f.Close()
+			}
 			return err
-		}
-		if now := size(); now != last {
-			start, last = time.Now(), now
-		}
-		if time.Since(start) > lockWait {
-			return fmt.Errorf("nothing was posted: another program has held the lock on %s for %s, and nobody could post", path, lockWait)
+		case <-look.C:
+			if now := size(); now != last {
+				start, last = time.Now(), now
+			}
+			if time.Since(start) > lockWait {
+				close(gaveUp)
+				return fmt.Errorf("nothing was posted: another program has held the lock on %s for %s, and nobody could post", path, lockWait)
+			}
 		}
 	}
 }

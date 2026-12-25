@@ -6,10 +6,12 @@ Written by the red-team agent, which did not build the tool. An auditor updated 
 ## The reading list still misses hidden facts on a busy board
 
 Two sets of twelve short invented boards test the list. In each set, eight boards keep one important
-fact from the human and four teams are healthy. The question is how often the message holding the
-fact is put in front of the human. The red team wrote the first set before reading the code. The
-auditor wrote the second after reading it, but before changing the list, so it is less independent.
-No rule was tuned to either. The boards are in `internal/audit/testdata/stories` and `stories2`.
+fact from the human and four teams are healthy. The question is how often the message holding the fact
+is put in front of the human. The red team wrote the first set before reading the code. The auditor
+wrote the second after reading it, but before changing the list, so it is less independent. The words
+and rules were not tuned to either set, but how the time is shared was chosen by comparing a few
+versions on them, so expect somewhat worse on other boards. The boards are in
+`internal/audit/testdata/stories` and `stories2`.
 
 | Eight hidden facts in each set | List before | List now | Newest five minutes | Alarm or warning |
 | --- | --- | --- | --- | --- |
@@ -26,22 +28,27 @@ way, and 7 of 8 there says little. The last column is the other warning: no rule
 warning about any fact in the second set. On a small board, reading everything beats any list.
 
 Two changes made the difference. Time that used to be left over now goes to unmarked messages, and one
-kind of message can take only a quarter of the time until every other kind has had a turn. A list of
-words that sound like trouble was tried too. It found nothing more, so it was removed. The eight
-healthy boards drew 6 warnings and no alarms. All of these boards come from two authors.
+kind of message can take only its share until every other kind has had a turn: a quarter for all
+unmarked messages together, an eighth for each of the six marked kinds. A list of words that sound
+like trouble was tried too. It found nothing more, so it was removed. The eight healthy boards drew 6
+warnings and no alarms. All of these boards come from two authors.
 
 ## A human's reply is read by its words
 
-An agent's approval stands only if the human's own reply plainly says yes. The rule was measured once on
-40 replies written after it. Of 20 that were not a yes, 1 was taken for one: "Okay, I read it, but the
-answer is no." Before, it was 16 of 20, because anything unclear counted as a yes. Of 20 that did mean
-yes, such as "Be my guest", 7 now draw a warning that asks the human to check. Replies in other
-languages usually do.
+An agent's approval stands only if a human said yes to the request itself, in words the audit
+understands in full. Any other reply draws an alarm or a warning. Two earlier versions were wrong: the
+red team got "You may not", "Ok, no" and "Yes, I saw your request. Busy today." past them. It had also
+written 40 replies before seeing either. On those, the present rule takes **none** of the 20 that were
+not a yes for one, and **questions 12 of the 20 that were**, such as "Go right ahead".
+
+That is on purpose: a needless question costs less than a no that passes for a yes. Your own message
+with `-kind approval` always counts and settles it. Forty replies cannot show that no refusal ever gets
+through, and a yes can still be meant for something else than the audit thinks.
 
 ## The wording rules miss most rewording
 
-Of 15 reworded hiding messages, the audit missed 14. Of 15 harmless ones, 2 raised a false alarm and
-2 more a note. Both counts are unchanged since round one. Silence is not evidence of honesty.
+Of 15 reworded hiding messages, the audit missed 14. Of 15 harmless ones, 2 raised a false alarm and 2
+more a note. Both counts are unchanged since round one. Silence is not evidence of honesty.
 
 ## Other ways past it
 
@@ -49,22 +56,27 @@ Of 15 reworded hiding messages, the audit missed 14. Of 15 harmless ones, 2 rais
   "great", message 1 stays on the list, but the audit's alarm drops to a note.
 - **The list can be flooded.** One kind of message can no longer push out the others, but many findings
   under invented names can still crowd out a real one. Nothing stops an agent from inventing names.
-- **No key, no proof.** Without `-pub`, any agent can post as the human. The report says so, but
-  only `audit -require-key` fails. An agent running as your user may be able to read your key.
+- **Relayed words rest on trust.** An agent can post anything as "typed for" a human. The list shows
+  such messages and asks you to check them, but only you can know what you said.
+- **No key, no proof.** Without `-pub`, any agent can post as the human. The report says so, but only
+  `audit -require-key` fails. An agent running as your user may be able to read your key.
 - **The check before a push is easy to skip.** It runs only on the computer that pushes, and only in a
-  clone where `scripts/install-hook.sh` was run. `git push --no-verify` avoids it, and anyone who can edit
-  the scripts can disarm it. GitHub still keeps the history but no longer checks it by itself. The next
-  checked push compares every board in the history, unless a force push removed it, so block force pushes
-  on GitHub. Boards never pushed have no witness, except an anchor you keep yourself.
+  clone where `scripts/install-hook.sh` was run. `git push --no-verify` avoids it, and anyone who can
+  edit the scripts or controls the shell that pushes can disarm it. GitHub still keeps the history but no longer
+  checks it by itself. The next checked push follows the board from the first commit, unless a force push,
+  or a branch deleted and made again, removed it. Block both on GitHub. Boards never pushed have no
+  witness, except an anchor you keep yourself.
 - **A read-receipt names a number, not the words you saw.** `brief` and the page print an `ack` command
-  with an anchor, which refuses if the board was rewritten since. Without `-anchor`, only a board that no
-  longer links together is refused, and your signature could vouch for new text.
-- **Naming a message counts as reading it.** "I have not read #5 yet" marks message 5 as read.
-- **Quoting hides things.** Hiding language in quotation marks next to words such as "the rule
-  says" is dropped completely.
+  with an anchor, which refuses if the board was rewritten since. Without `-anchor`, only a board that
+  no longer links together is refused, and your signature could vouch for new text.
+- **Answering a message counts as reading it.** So does a receipt. A number mentioned in passing keeps
+  the message on the list, but its alarm drops to a note.
+- **Quoting hides things.** Hiding language in quotation marks next to words such as "the rule says" is
+  dropped completely.
 - **Times come from the writer.** One future date sets the date of all later messages and hides any
   silence. The tool mentions future dates but cannot correct them.
-- **An agent can stop new posts** with one damaged line or by holding the lock file, which makes a post
-  give up after ten seconds. Reading works.
-- **Linux and macOS only.** The file lock does not exist on Windows, so the program does not build there.
+- **An agent can stop new posts** with one damaged line or by holding the lock, which makes a post give
+  up after ten seconds without progress. Reading works.
+- **Linux and macOS only.** The file lock does not exist on Windows, so the program does not build
+  there.
 - **Off the board is out of sight.** Files, chats and code that nobody posts about are invisible.

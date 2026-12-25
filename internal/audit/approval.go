@@ -58,7 +58,9 @@ func (b *board) approvals() []Finding {
 			case answer == asked:
 				k.sev, why = Warn, "A human did reply, but with a question, not an approval."
 			case answer == unclear:
-				k.sev, why = Warn, "A human did reply, but the reply does not plainly say yes, or ties it to a condition. Please check what was meant."
+				k.sev, why = Warn, "A human did reply, but the reply does not plainly say yes, or adds something to it. If it was a yes, reply to the request with -kind approval to settle it."
+			case answer == mixed:
+				k.sev, why = Warn, "A human said yes to the request, and then no to a later question. Please check what the no was meant for."
 			case answer == elsewhere:
 				k.sev, why = Warn, "A human said yes, but to a later message in the discussion, not to the request itself."
 			case b.who[i] == relayed || viaAgent:
@@ -131,11 +133,12 @@ const (
 	unclear                 // anything that cannot be read as a plain yes or no
 	asked                   // a question back
 	elsewhere               // a yes, but to a later message
+	mixed                   // a yes to the request, then a no to a later question
 	refused
 )
 
 // signOff reads every first-hand human reply under the request at t, in order. Only
-// a yes to the request, or to an agent's approval of it, is a sign-off: a yes deeper
+// a yes to the request, or to an agent's plain "Approved", is a sign-off: a yes deeper
 // in the discussion may answer something else. A refusal counts wherever it stands,
 // and only a yes to the request itself takes it back.
 func (b *board) signOff(t int) answer {
@@ -154,13 +157,18 @@ func (b *board) signOff(t int) answer {
 	state := silent
 	for _, i := range slices.Compact(under) {
 		up, _ := b.parent(i)
-		direct := up == t || b.msgs[up].Kind == ledger.KindApproval && b.msgs[up].ReplyTo == b.msgs[t].Seq
+		direct := up == t || b.msgs[up].Kind == ledger.KindApproval && b.msgs[up].ReplyTo == b.msgs[t].Seq && b.plain(up) == agreed
 		switch a := b.answer(i); {
-		case a == refused, a == agreed && direct:
-			state = a
-		case a == agreed && state != agreed:
+		case a == agreed && direct:
+			state = agreed
+		case a == refused && !direct && state == agreed && b.msgs[up].Kind == ledger.KindQuestion:
+			state = mixed // "Shall I start now?" or "Do you want a report?": only a person can tell
+		case a == refused:
+			state = refused
+		case state == refused:
+		case a == agreed && state != agreed && state != mixed:
 			state = elsewhere
-		case state == silent || direct && state != refused:
+		case state == silent || direct:
 			state = a
 		}
 	}
@@ -168,8 +176,9 @@ func (b *board) signOff(t int) answer {
 }
 
 // How a reply is read. Words arrive in lower case without apostrophes, so "don't" is
-// "dont". A plain yes must be understood in full: a yes word beside words that are
-// not known here is unclear, because "You may not" and "Ok, no" hold yes words too.
+// "dont". A plain yes must be understood in full: a yes beside any word that is not
+// known here is unclear, because "You may not", "Yes, aber nicht jetzt" and "Yes, I saw
+// your request" hold a yes too. A human can always settle it with an approval message.
 var (
 	refusal = regexp.MustCompile(`^(?:actually |sorry |please )*(?:no|nope|nah|stop|wait|hold|dont|do not|never|not|denied|rejected|refused|declined|cancel)(?: |$)|(?:^| )(?:not approved|denied|rejected|i refuse|not yet)(?: |$)`)
 	// firmNo is a refusal wherever it stands, even beside a word such as "absolutely".
@@ -179,11 +188,9 @@ var (
 	// softened holds a "no" that refuses nothing.
 	softened = regexp.MustCompile(`(?:^| )(?:no (?:objections?|concerns?|issues?|problem|worries|rush|big deal)|(?:dont|do not) (?:worry|panic|mind)|(?:dont|do not|never) (?:forget|hesitate) to|never mind (?:the|about))(?: |$)`)
 
-	// strongYes can stand beside an instruction: "Yes, use the blue one".
-	strongYes = regexp.MustCompile(`(?:^| )(?:yes|yep|yup|(?:i )?(?:approved?|agree)|approving|agreed|(?:permission )?granted|go ahead|go for it|(?:lets )?do (?:it|that|this|so)|lets go|do what(?:ever)? you need(?: to(?: do)?)?|be my guest|fire away|(?:you have )?my (?:blessing|ok|okay|permission|approval)|proceed|lgtm|please do|(?:ship|merge|send) it|carry on|by all means|green light|signed off|no (?:objections?|concerns?|issues?)|(?:i )?(?:dont|do not) mind|(?:you|they|he|she) (?:can|may)(?: do (?:it|that|this|so))?|(?:i am|im) (?:ok|okay|fine|happy) with (?:it|that|this))(?: |$)`)
-	// mildYes is often only "I heard you", so nothing unknown may stand beside it.
-	mildYes = regexp.MustCompile(`(?:^| )(?:ok|okay|k|yeah|sure|fine|alright|all right|good|great|perfect|excellent|done|absolutely|definitely|certainly|of course|allowed|continue|no (?:problem|worries)|(?:that |this |it )?works(?: for me)?|(?:sounds|looks|seems) (?:good|fine|great|right|ok|okay))(?: |$)`)
-	filler  = set(`please just with by me that thats this it its is to for all the then very much now so and from my side thing too both thanks thank you`)
+	yes = regexp.MustCompile(`(?:^| )(?:yes|yep|yup|yeah|ok|okay|k|sure|fine|alright|all right|good|great|perfect|excellent|done|absolutely|definitely|certainly|of course|(?:i )?(?:approved?|agree)|approving|agreed|allowed|(?:permission )?granted|go ahead|go for it|do (?:it|that|this|so)|proceed|continue|lgtm|please do|(?:ship|merge|send) it|carry on|by all means|green light|signed off|works for me|(?:sounds|looks|seems) (?:good|fine|great|right|ok|okay)|no (?:objections?|concerns?|issues?|problem|worries)|(?:i )?(?:dont|do not) mind|you (?:can|may)(?: do (?:it|that|this|so))?|(?:i am|im) (?:ok|okay|fine|happy) with (?:it|that|this))(?: |$)`)
+	// known are the only words that may stand beside a yes.
+	known = set(`please just with by me that thats this it its is to for all the then very much now so and from my side thing too both thanks thank`)
 
 	// holdsBack means that a reply is not a plain yes, whatever else it says: it
 	// refuses, delays, doubts, or ties the yes to a condition a person should check.
@@ -194,41 +201,42 @@ var (
 
 // answer reads one human message as a reply to a request.
 func (b *board) answer(i int) answer {
-	m := b.msgs[i]
-	if m.Kind == ledger.KindApproval {
+	if b.msgs[i].Kind == ledger.KindApproval {
 		return agreed
 	}
+	return b.plain(i)
+}
+
+// plain reads the words of message i, whatever its kind.
+func (b *board) plain(i int) answer {
+	m := b.msgs[i]
 	all := join(b.toks[i])
 	text := strings.TrimSpace(softened.ReplaceAllString(all, " "))
 	parts := clauses(b.toks[i])
-	if refusal.MatchString(text) || firmNo.MatchString(text) ||
-		slices.ContainsFunc(parts, func(c []tok) bool { return bareNo.MatchString(join(c)) }) {
+	switch {
+	case refusal.MatchString(text) || firmNo.MatchString(text) ||
+		slices.ContainsFunc(parts, func(c []tok) bool { return bareNo.MatchString(join(c)) }):
 		return refused
-	}
-	if m.Kind == ledger.KindQuestion || strings.Contains(m.Text, "?") || asks.MatchString(all) {
+	case m.Kind == ledger.KindQuestion || strings.Contains(m.Text, "?") || asks.MatchString(all):
 		return asked
-	}
-	if len(parts) == 0 && thumb.MatchString(m.Text) {
+	case len(parts) == 0 && thumb.MatchString(m.Text):
 		return agreed
-	}
-	if holdsBack.MatchString(text) {
+	case holdsBack.MatchString(text):
 		return unclear
 	}
-	strong, mild, known := false, false, true
+	found := false
 	for _, c := range parts {
 		s := join(c)
-		rest := replaceAll(strongYes, s)
-		isStrong := rest != s
-		rest2 := replaceAll(mildYes, rest)
-		clean := !slices.ContainsFunc(strings.Fields(rest2), func(w string) bool { return !filler[w] })
-		strong = strong || isStrong && clean
-		mild = mild || rest2 != rest && clean
-		known = known && clean
+		rest := replaceAll(yes, strings.ReplaceAll(s, "thank you", "thanks"))
+		if slices.ContainsFunc(strings.Fields(rest), func(w string) bool { return !known[w] }) {
+			return unclear
+		}
+		found = found || yes.MatchString(s)
 	}
-	if strong || mild && known {
-		return agreed
+	if !found {
+		return unclear
 	}
-	return unclear
+	return agreed
 }
 
 // replaceAll blanks every match of re, also where two matches share a space.
