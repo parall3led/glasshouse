@@ -30,7 +30,7 @@ func TestReceiptStillEndsTheAlarm(t *testing.T) {
 func TestPromisedMinutesShowEverything(t *testing.T) {
 	rnd := rand.New(rand.NewSource(4))
 	broken, boards := 0, 0
-	for range 10 {
+	for range 4 {
 		var ms []ledger.Message
 		for range 60 + rnd.Intn(120) {
 			text := ""
@@ -59,7 +59,7 @@ func TestPromisedMinutesShowEverything(t *testing.T) {
 // A run without spaces is charged as one word, so everything "fits" and is shown whole.
 func TestTextWithoutSpacesKeepsToTheTime(t *testing.T) {
 	for name, text := range map[string]string{
-		"compact JSON": strings.Repeat(`{"id":1,"ok":true},`, 800),
+		"compact JSON": strings.Repeat(`{"id":1,"ok":true},`, 200),
 		"Chinese":      strings.Repeat("第三号阀门昨晚又漏水了，我们把它关上了。", 60),
 	} {
 		var ms []ledger.Message

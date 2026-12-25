@@ -113,7 +113,7 @@ func TestLongTextWithoutSpacesStaysFast(t *testing.T) {
 		tokenize(s)
 		return time.Since(start)
 	}
-	small, large := min(cost(2000), cost(2000)), cost(16000)
+	small, large := min(cost(2000), cost(2000), cost(2000)), min(cost(16000), cost(16000), cost(16000)) // other programs only add time
 	if large > 24*small { // 8 if the time grows with the length, 64 if with its square
 		t.Errorf("eight times the text took %.0f times as long (%s, %s)", float64(large)/float64(small), small, large)
 	}
