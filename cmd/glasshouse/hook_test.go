@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -129,6 +130,46 @@ func TestPrePushHook(t *testing.T) {
 		if left, _ := os.ReadDir(dir); len(left) != 1 || left[0].Name() != "glasshouse-push.alive" {
 			t.Errorf("left: %v", left)
 		}
+	})
+	t.Run("a merge the wrong way round, put right as told", func(t *testing.T) {
+		b, server := start(t)
+		b.post("server news")
+		b.commit()
+		b.git("push", "-q", "--no-verify", "origin", "main") // sound, only to save time
+		b.git("checkout", "-q", "-B", "main", "HEAD~1")
+		b.post("mine")
+		b.commit()
+		b.write("work.go", "package x\n")
+		b.commit()
+		b.run("git", "merge", "origin/main") // the boards conflict
+		b.git("checkout", "--theirs", "ledger/build.jsonl")
+		b.post("mine, posted again")
+		b.commit()
+		out, err := b.run("git", "push", "origin", "main")
+		m := regexp.MustCompile(`git checkout (\S+), then git merge --no-ff (\S+), then git push origin (\S+)\.`).FindStringSubmatch(out)
+		if err == nil || m == nil {
+			t.Fatalf("no advice, or not refused:\n%s", out)
+		}
+		b.git("checkout", "-q", m[1])
+		b.git("merge", "-q", "--no-ff", "--no-edit", m[2])
+		push(b, true, "All checks passed", "origin", m[3])
+		got, _ := exec.Command("git", "-C", server, "show", "main:ledger/build.jsonl").Output()
+		work, _ := exec.Command("git", "-C", server, "show", "main:work.go").Output()
+		if !strings.Contains(string(got), "server news") || !strings.Contains(string(got), "mine, posted again") || len(work) == 0 {
+			t.Errorf("something was lost:\n%s\n%s", got, work)
+		}
+		b.post("ordinary news")
+		b.commit()
+		push(b, true, "All checks passed", "origin", m[3])
+	})
+	t.Run("a board that began as an empty file", func(t *testing.T) {
+		b, _ := start(t)
+		b.git("checkout", "-q", "--orphan", "fresh")
+		b.write("ledger/build.jsonl", "")
+		b.commit()
+		b.post("first")
+		b.commit()
+		push(b, true, "All checks passed", "origin", "fresh")
 	})
 	t.Run("several branches, a new one and a deleted one", func(t *testing.T) {
 		b, server := start(t)

@@ -68,8 +68,9 @@ more a note. Both counts are unchanged since round one. Silence is not evidence 
   no longer checks it by itself. The next checked push follows the board from the first commit, unless
   a force push, or a branch deleted and made again, removed it. Block both on GitHub. If an unchecked
   push merged in a board whose later messages were rewritten, the check cannot tell it from a branch
-  that posted on a copy of its own, and only warns. Boards never pushed have no witness, except an
-  anchor you keep yourself.
+  that posted on a copy of its own, and only warns. It also refuses some honest merges, such as one
+  with another project that has a board of its own at the same path. Boards never pushed have no
+  witness, except an anchor you keep yourself.
 - **A read-receipt names a number, not the words you saw.** `brief` and the page print an `ack`
   command with an anchor, which refuses if the board was rewritten since. Without `-anchor`, only a
   board that no longer links together is refused, and your signature could vouch for new text.

@@ -45,6 +45,13 @@ extends() { # extends OLD NEW: file NEW is board OLD plus new messages, and inta
 	GLASSHOUSE_LEDGER=$2 "$GLASSHOUSE_BIN" verify -extends "$1" >/dev/null 2>&1
 }
 
+# load COMMIT: put its board in board.jsonl. Fails if it has none, or an empty one.
+load() {
+	has_board "$1" || return 1
+	git show "$1:$BOARD" >"$tmp/board.jsonl" || fail "The board in commit $1 cannot be read."
+	[ -s "$tmp/board.jsonl" ]
+}
+
 # The true board is found by walking the branch from its first commit. A board that
 # continues the last true one takes its place. Any other was rewritten, or lost messages,
 # and is passed over, so that a rewrite never becomes the measure for what follows.
@@ -53,8 +60,7 @@ walk() { # walk REVISIONS...: follow the board through these commits of the bran
 	local c
 	git rev-list --first-parent --reverse "$@" -- "$BOARD" >"$tmp/commits" || fail "The history of $1 cannot be read."
 	while read -r c; do
-		has_board "$c" || continue
-		git show "$c:$BOARD" >"$tmp/board.jsonl" || fail "The board in commit $c cannot be read."
+		load "$c" || continue
 		if [ -z "$truth" ] || extends "$tmp/truth.jsonl" "$tmp/board.jsonl"; then
 			truth=$c
 			mv "$tmp/board.jsonl" "$tmp/truth.jsonl"
@@ -75,10 +81,9 @@ swapped() {
 	local c
 	git rev-list --first-parent HEAD -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
 	while read -r c; do
-		has_board "$c" || continue
-		git show "$c:$BOARD" >"$tmp/board.jsonl"
+		load "$c" || continue
 		extends "$tmp/board.jsonl" "$tmp/now.jsonl" ||
-			fail "This merge puts what is already pushed second, and commit $c on its own side holds a different board. Merge the other way round: check out what is pushed (git checkout $base), run git merge $c there, keep the board that is already pushed, and post your messages again."
+			fail "This merge puts what is already pushed second, and commit $c on its own side holds a different board. Merge the other way round, which keeps all your work: git checkout $base, then git merge --no-ff $(git rev-parse HEAD), then git push origin HEAD:${BRANCH:-BRANCH}."
 	done <"$tmp/commits"
 }
 
@@ -88,11 +93,10 @@ strangers() {
 	git rev-list --full-history HEAD -- "$BOARD" >"$tmp/commits" || fail "The history cannot be read."
 	git rev-list --first-parent HEAD >"$tmp/line" || fail "The history cannot be read."
 	while read -r c; do
-		has_board "$c" || continue
-		git show "$c:$BOARD" >"$tmp/board.jsonl"
+		load "$c" || continue
 		extends "$tmp/board.jsonl" "$tmp/now.jsonl" && continue
 		if ! grep -qx "$c" "$tmp/line" && [ "$(head -n 1 "$tmp/board.jsonl")" != "$(head -n 1 "$tmp/truth.jsonl")" ]; then
-			fail "Commits $truth and $c hold two boards that do not even begin alike, and a merge joined them. No check can tell which is the true one. A human should compare them."
+			fail "Commits $truth and $c hold two boards that do not even begin alike, and a merge joined them. No check can tell which is the true one, so a human should compare them. If this merge is not pushed yet and only brings in other work, undo it and use git merge --squash instead."
 		fi
 		warn "Commit $c holds a different board. Either it was rewritten there and put right since, or a branch posted on a copy of its own. Have a human look at it."
 	done <"$tmp/commits"
