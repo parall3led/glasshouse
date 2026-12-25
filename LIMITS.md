@@ -51,9 +51,11 @@ Of 15 reworded hiding messages, the audit missed 14. Of 15 harmless ones, 2 rais
   under invented names can still crowd out a real one. Nothing stops an agent from inventing names.
 - **No key, no proof.** Without `-pub`, any agent can post as the human. The report says so, but
   only `audit -require-key` fails. An agent running as your user may be able to read your key.
-- **The GitHub check can be avoided.** Anyone who can edit the check can disarm it. A force push with
-  "[skip ci]" in its message replaces history without a run, so block force pushes on GitHub.
-  Boards never pushed have no witness, except an anchor you keep yourself.
+- **The check before a push is easy to skip.** It runs only on the computer that pushes, and only in a
+  clone where `scripts/install-hook.sh` was run. `git push --no-verify` avoids it, and anyone who can edit
+  the scripts can disarm it. GitHub still keeps the history but no longer checks it by itself. The next
+  checked push compares every board in the history, unless a force push removed it, so block force pushes
+  on GitHub. Boards never pushed have no witness, except an anchor you keep yourself.
 - **A read-receipt names a number, not the words you saw.** `brief` and the page print an `ack` command
   with an anchor, which refuses if the board was rewritten since. Without `-anchor`, only a board that no
   longer links together is refused, and your signature could vouch for new text.

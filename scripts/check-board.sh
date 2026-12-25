@@ -13,8 +13,8 @@
 # Limits: it uses the checker from the commit under test, so someone who can
 # change this script can disarm it. A rewrite stays red until the old board is put
 # back, because every board in the branch's own history is compared. But a force
-# push can also remove that history; then only the run for that push sees it, and
-# "[skip ci]" in its commit message prevents the run. Block force pushes on GitHub.
+# push can also remove that history; then only the check for that push sees it, and
+# "git push --no-verify" skips that. Block force pushes on GitHub.
 set -euo pipefail
 
 BOARD=${BOARD:-ledger/build.jsonl}

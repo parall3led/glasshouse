@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Checks exactly the commits being pushed, not the files that happen to be on disk.
+# Install it once in every clone with scripts/install-hook.sh.
+#
+# Git gives the name of the remote, and on standard input one line for each branch:
+# local name, local commit, remote name, remote commit. All zeros means "none".
+#
+# Limits: "git push --no-verify" skips this, a clone without the hook never runs it,
+# and it uses the scripts on disk, so whoever can edit them can disarm it.
+set -euo pipefail
+
+scripts=$(cd "$(dirname "$0")" && pwd)
+repo=$(git rev-parse --show-toplevel)
+# Git points hooks at this repository through variables. They would follow the checks
+# into the copies made below, and into the repositories that the tests create.
+unset $(git rev-parse --local-env-vars)
+cd "$repo"
+
+tmp=$(mktemp -d)
+cleanup() {
+	git worktree list --porcelain | sed -n "s|^worktree \(.*/$(basename "$tmp")/.*\)|\1|p" | while read -r w; do
+		git worktree remove --force "$w"
+	done
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+refuse() {
+	printf 'NOT PUSHED: %s\n' "$*" >&2
+	exit 1
+}
+is_commit() { git cat-file -e "$1^{commit}" 2>/dev/null; }
+
+cat >"$tmp/pushed"
+while read -r _ new name old <&3; do
+	branch=${name#refs/heads/}
+	if [[ $new =~ ^0+$ ]]; then
+		echo "Deleting $branch: there is nothing to check."
+		continue
+	fi
+	commit=$(git rev-parse "$new^{commit}")
+	if ! [[ $old =~ ^0+$ ]]; then
+		is_commit "$old" || git fetch --quiet --no-tags "$1" "$old" </dev/null || true
+		is_commit "$old" || refuse "$branch holds commit $old on the server, which cannot be fetched, so the boards cannot be compared."
+		git merge-base --is-ancestor "$old^{commit}" "$commit" ||
+			refuse "this would replace history on $branch (a force push), which can hide a rewritten board."
+	fi
+
+	tree=$tmp/$commit
+	if [ ! -d "$tree" ]; then
+		echo "Checking ${commit:0:7} before it is pushed to $branch. This takes about a minute."
+		git worktree add --quiet --detach "$tree" "$commit" </dev/null
+		(cd "$tree" && bash "$scripts/check.sh" code </dev/null) || refuse "the checks failed for $branch. See above."
+	fi
+	(cd "$tree" && BEFORE=$old BRANCH=$branch DEFAULT_BRANCH=main PR_BASE= bash "$scripts/check.sh" board </dev/null) ||
+		refuse "the board check failed for $branch. See above."
+done 3<"$tmp/pushed"
