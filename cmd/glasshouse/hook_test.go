@@ -67,9 +67,10 @@ func TestPrePushHook(t *testing.T) {
 
 	t.Run("good and broken commits", func(t *testing.T) {
 		b, server := start(t)
+		before := b.git("rev-parse", "HEAD")
 		b.post("two")
 		good := b.commit()
-		push(b, true, "All checks passed", "origin", "main")
+		push(b, true, "Comparing with the board in commit "+before, "origin", "main") // not with itself
 
 		b.write("x_test.go", "package x\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) { t.Fatal(\"broken\") }\n")
 		b.commit()

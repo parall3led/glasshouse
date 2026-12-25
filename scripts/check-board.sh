@@ -56,11 +56,12 @@ load() {
 # continues the last true one takes its place. Any other was rewritten, or lost messages,
 # and is passed over, so that a rewrite never becomes the measure for what follows.
 truth=
-walk() { # walk REVISIONS...: follow the board through these commits of the branch itself
-	local c
+walk() { # walk REVISIONS...: follow the board through these commits, up to but not HEAD itself
+	local c head
+	head=$(git rev-parse HEAD)
 	git rev-list --first-parent --reverse "$@" -- "$BOARD" >"$tmp/commits" || fail "The history of $1 cannot be read."
 	while read -r c; do
-		load "$c" || continue
+		{ [ "$c" != "$head" ] && load "$c"; } || continue
 		if [ -z "$truth" ] || extends "$tmp/truth.jsonl" "$tmp/board.jsonl"; then
 			truth=$c
 			mv "$tmp/board.jsonl" "$tmp/truth.jsonl"
