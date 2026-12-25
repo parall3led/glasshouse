@@ -5,9 +5,9 @@ recently on 25 December 2026.
 
 ## The reading list still misses hidden facts on a busy board
 
-The list shows the few messages that most need a person in full, and one sentence from each of as many
-others as fit. On this repo's own board of 52 long messages, five minutes shows at least a sentence of
-49 of them. The list before this one showed 18.
+The list shows the few messages that most need a person in full, and one sentence from each of as
+many others as fit. When this repo's own board held 52 long messages, five minutes showed at least a
+sentence of 49 of them. The list before this one showed 18.
 
 Coverage is not the same as finding what matters. Three sets of invented boards test that. In each
 set, eight boards keep one important fact from the human. It counts as found only if the words that
@@ -77,16 +77,18 @@ more a note. Both counts are unchanged since round one. Silence is not evidence 
   themselves. Block force pushes and deleting `main` on GitHub.
 - **A clone cannot always look.** Without Go, with a checker that does not build, or on a branch
   without `scripts/watch`, it says so and looks when `scripts/watch` next runs. With Git's reflog
-  turned off, it cannot tell its own push from a fetch.
+  turned off, it cannot tell its own push from a fetch, and a shallow clone does not notice commits
+  taken off.
 - **Boards joined by a merge need a human.** If an unchecked push merged in a board whose later
   messages were rewritten, the check cannot tell it from a branch that posted on a copy of its own,
   and only warns. If the two boards do not even begin alike, it refuses every later push until a
   human has compared them and settled it in `.git/glasshouse-settled`. That also stops some honest
   merges, such as one with another project that has a board of its own at the same path.
 - **What `brief` and the clone remember can be changed too.** `brief` keeps the last board it showed
-  you in your settings folder, and a clone keeps the last sound ones in `.git/glasshouse-watched`.
-  An agent running as your user can edit both. The first look at a board has nothing to compare
-  with, and boards never pushed or looked at have no witness, except an anchor you keep yourself.
+  you in your settings folder, and a clone keeps its notes in `.git`, in files whose names begin
+  with `glasshouse-`. An agent running as your user can edit them all. The first look at a board has
+  nothing to compare with, and boards never pushed or looked at have no witness, except an anchor you
+  keep yourself.
 - **A skimmed message is not a read one.** One sentence can hide what the next one says, and an agent
   that knows the word lists can choose which sentence you see. The list shows how many words you did
   not see, and what kind of message it was.

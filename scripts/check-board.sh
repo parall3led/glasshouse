@@ -95,8 +95,10 @@ swapped() {
 settled() {
 	local s
 	[ -f "$dismissed" ] || return 1
-	while read -r s; do
-		is_sha "$s" && has_board "$s" && git show "$s:$BOARD" >"$tmp/settled.jsonl" && extends "$tmp/board.jsonl" "$tmp/settled.jsonl" && return
+	while read -r s || [ -n "$s" ]; do # the last line may lack its end
+		s=${s%$'\r'}
+		is_sha "$s" || { [ -z "$s" ] || warn "A line in .git/glasshouse-settled is not a full commit number, so it counts for nothing: ${s:0:80}"; continue; }
+		has_board "$s" && git show "$s:$BOARD" >"$tmp/settled.jsonl" && extends "$tmp/board.jsonl" "$tmp/settled.jsonl" && return
 	done <"$dismissed"
 	return 1
 }
