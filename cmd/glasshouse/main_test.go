@@ -152,11 +152,11 @@ func TestConfirmingOnlyTheList(t *testing.T) {
 	first := cli(t, 0, "brief")
 	_, args, _ := strings.Cut(first, "  glasshouse ")
 	args, _, _ = strings.Cut(args, "\n")
-	contains(t, args, "-only 6,4,5")
+	contains(t, args, "-only 6,4,5 -skimmed ")
 
 	cli(t, 0, "post", "-as", "bot", "Posted after the list was printed.")
 	cli(t, 0, strings.Fields(args)...)
-	contains(t, cli(t, 0, "read"), "I have read only #4, #5 and #6.")
+	contains(t, cli(t, 0, "read"), "I have read only #4, #5 and #6. I have only skimmed #1, #2 and #3.")
 	second := cli(t, 0, "brief")
 	lacks(t, second, "The door is open.")
 	contains(t, second, "#7")
@@ -165,6 +165,12 @@ func TestConfirmingOnlyTheList(t *testing.T) {
 	cli(t, 1, "ack", "-as", "h", "-only", "99")
 	cli(t, 2, "ack", "-as", "h", "-only", "1", "2")
 	cli(t, 2, "ack", "-as", "h", "-only", "one")
+	cli(t, 2, "ack", "-as", "h", "-skimmed", "", "3")
+	got := cli(t, 0, "read", "-only", "6,#7")
+	contains(t, got, "The door is open.")
+	contains(t, got, "Posted after")
+	lacks(t, got, "The hook")
+	cli(t, 2, "read", "-only", "x")
 }
 
 // A receipt names a number. The anchor ties it to the words that were shown.

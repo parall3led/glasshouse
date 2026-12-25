@@ -27,7 +27,7 @@ import (
 const usage = `usage: glasshouse <command> [flags]
 
   post -as NAME [-kind K] [-re SEQ] [-refs a,b] [-key PRIVATE] TEXT   post a message; TEXT - reads standard input
-  read [-since SEQ] [-pub PUBLIC]                                     print messages
+  read [-since SEQ] [-only SEQ,SEQ] [-pub PUBLIC]                     print messages
   ack -as NAME [-key PRIVATE] SEQ                                     human: "I have read up to SEQ"
       -as NAME [-key PRIVATE] -only SEQ,SEQ [-skimmed SEQ,SEQ]        human: "I have read these and nothing else"
       [-anchor SEQ:HASH]                                              refuse if what you read, up to SEQ, has changed
@@ -35,7 +35,7 @@ const usage = `usage: glasshouse <command> [flags]
          [-extends OLD.jsonl [-allow-new]]                            and that it only adds to an earlier copy
   anchor                                                              print an anchor to keep somewhere safe
   audit [-pub PUBLIC] [-json] [-strict] [-require-key]                report drift out of human sight
-  brief [-pub PUBLIC]                                                 print the few messages that most need a human
+  brief [-pub PUBLIC] [-minutes N]                                    print what most needs a human, in 5 minutes or N
   export -o FILE.html [-pub PUBLIC] [-name N] [-blurb TEXT]           write the web page
          [-synthetic FILE.jsonl]                                      with an invented board beside it
          [-embed]                                                     for a host site that adds its own scripts
@@ -237,16 +237,10 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 			return
 		}
 		given = true
-		for _, s := range strings.Split(f.Value.String(), ",") {
-			n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "#"))
-			if err != nil || n < 1 {
-				bad = fmt.Errorf("%w: -%s needs message numbers such as 14,16,18, not %q", errUsage, f.Name, s)
-				return
-			}
-			lists[k] = append(lists[k], n)
+		var err error
+		if lists[k], err = numbers(f); err != nil {
+			bad = err
 		}
-		slices.Sort(lists[k])
-		lists[k] = slices.Compact(lists[k])
 		seqs = append(seqs, lists[k]...)
 	})
 	if bad != nil {
@@ -286,8 +280,23 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	}, out)
 }
 
+// numbers reads a flag that lists messages, such as 14,16,18.
+func numbers(f *flag.Flag) ([]int, error) {
+	var out []int
+	for _, s := range strings.Split(f.Value.String(), ",") {
+		n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "#"))
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("%w: -%s needs message numbers such as 14,16,18, not %q", errUsage, f.Name, s)
+		}
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	since := fs.Int("since", 0, "only messages after this seq")
+	only := fs.String("only", "", "only these comma-separated messages")
 	pubFile := fs.String("pub", "", "human's public key file, to check signatures")
 	if err := parseOnly(fs, args); err != nil {
 		return err
@@ -300,9 +309,15 @@ func read(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var wanted []int
+	if *only != "" {
+		if wanted, err = numbers(fs.Lookup("only")); err != nil {
+			return err
+		}
+	}
 	for i, m := range msgs {
 		// By position as well, since an altered file can hold any number.
-		if i < *since && m.Seq <= *since {
+		if i < *since && m.Seq <= *since || wanted != nil && !slices.Contains(wanted, m.Seq) {
 			continue
 		}
 		fmt.Fprintf(out, "#%d %s %s/%s%s [%s]", m.Seq, m.Time.Format("2006-01-02 15:04:05"), clean(string(m.Role)), clean(m.Author), proof(m, pub), clean(m.Kind))

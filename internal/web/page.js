@@ -145,11 +145,11 @@
         : `There is no reading list for this board. ${plural(s.unread_messages, "message")} ${s.unread_messages === 1 ? "is" : "are"} unread.`));
       return sec;
     }
-    const words = brief.reduce((n, b) => n + b.words, 0);
+    const words = brief.reduce((n, b) => n + b.read, 0), skims = brief.filter((b) => b.skim);
     const wpm = s.unread_minutes > 0 ? s.unread_words / s.unread_minutes : 230;
     const left = r.brief_left_out;
-    sec.append(el("p", "", `${plural(brief.length, "message")}, about ${duration(Math.max(1, words / wpm) / 60)}. `,
-      el("strong", "", left > 0 ? `${left === 1 ? "1 other unread message is" : num(left) + " other unread messages are"} not on this list.` : "Every unread message is on this list.")));
+    sec.append(el("p", "", `${plural(brief.length - skims.length, "message")} to read${skims.length ? ` and ${num(skims.length)} to skim` : ""}, about ${duration(Math.max(1, words / wpm) / 60)}. `,
+      el("strong", "", left > 0 ? `${left === 1 ? "1 other unread message is" : num(left) + " other unread messages are"} not on this list.` : skims.length ? "" : "Every unread message is on this list.")));
     const lists = [];
     const start = (note) => {
       if (note) sec.append(el("p", "rest", note));
@@ -157,20 +157,23 @@
       sec.append(lists.at(-1));
     };
     for (const b of brief) {
-      if (b.extra && !lists.extra) {
+      if (b.skim && !lists.skim) {
+        lists.skim = true;
+        start("One sentence each from the rest. Open one to read all of it. Skimming does not count as reading.");
+      } else if (b.extra && !b.skim && !lists.extra) {
         lists.extra = true;
         start(lists.length ? "Nothing marks the rest as urgent. There is time left to read them." : "Nothing marks any of these as urgent. There is time to read them.");
       } else if (!lists.length) start();
       const m = bySeq.get(b.seq), li = el("li");
-      const why = b.extra ? null : put(el("span", "why"), b.why);
+      const why = b.extra || b.skim ? null : put(el("span", "why"), b.why);
       lists.at(-1).append(li);
       if (!m) {
         li.append(el("p", "by", `Message ${b.seq} is not on this board.`));
         continue;
       }
-      const text = put(el("p", "body"), m.text), gist = put(el("span", "gist"), [...String(m.text ?? "")].slice(0, 240).join(""));
+      const text = put(el("p", "body"), m.text), gist = put(el("span", b.skim ? "gist skim" : "gist"), b.skim || [...String(m.text ?? "")].slice(0, 240).join(""));
       text.dir = gist.dir = "auto";
-      li.append(el("details", "", el("summary", "", why, gist, put(el("span", "by"), `${m.author}${m.relayed_by ? ` (typed by ${m.relayed_by})` : ""}, message ${b.seq}, ${plural(b.words, "word")}`)),
+      li.append(el("details", "", el("summary", "", why, gist, put(el("span", "by"), `${m.author}${m.relayed_by ? ` (typed by ${m.relayed_by})` : ""}, message ${b.seq}, ${b.skim ? `${num(b.read)} of ${plural(b.words, "word")}` : plural(b.words, "word")}`)),
         el("div", "open", text, m.refs && m.refs.length ? put(el("p", "by"), "Refers to " + m.refs.join(", ")) : null, link(b.seq, null, "Back to reading list", "Show it among the other messages"))));
     }
     const all = el("button", "linkish", "Open all");
@@ -182,9 +185,12 @@
     });
     sec.firstChild.replaceWith(el("div", "row", sec.firstChild.cloneNode(true), all));
     if (!board.synthetic && !(board.altered && board.altered.length)) {
-      const what = left > 0 ? "-only " + brief.map((b) => b.seq).join(",") : msgs.length;
+      const seqs = (part) => part.map((b) => b.seq).join(",");
+      const full = brief.filter((b) => !b.skim);
+      const what = !left && !skims.length ? msgs.length
+        : [full.length ? "-only " + seqs(full) : "", skims.length ? "-skimmed " + seqs(skims) : ""].filter(Boolean).join(" ");
       const key = board.report.signatures === "checked" ? " -key PRIVATE" : "";
-      sec.append(el("p", "confirm", "Once you have read these, say so, and the next list will not repeat them:",
+      sec.append(el("p", "confirm", "Once you have read these, say so, and the next list will move on:",
         put(el("code"), `glasshouse ack -as NAME${key} -anchor ${msgs.length}:${msgs.at(-1).hash} ${what}`)));
     }
     return sec;

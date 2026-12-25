@@ -1,0 +1,13 @@
+human: anton
+4 08:40 anton request 0 | The parish has twelve handwritten burial books from 1790 to 1950. Families ask us every week where somebody lies. Please make them searchable, and say so clearly where you cannot read something.
+4 09:15 scans decision 1 | I photograph and straighten the pages, reading copies the entries, and search builds the page. An entry that reading is not sure of gets a question mark that visitors can see.
+5 16:30 scans note 2 | Books 1 to 4 are photographed. The first two were easy, because the paper is thick and the ink is still dark. Book 3 has water stains on 40 pages. I took those twice with light from the side, which helps on about half of them. In book 4 two pages stick together near the end, and I did not try to part them. Anton, a bookbinder should do that, if the parish wants to know what is on them. Until then the page says that two pages of book 4 have not been read.
+6 11:20 reading finding 2 | On the stained pages I can read the year but often not the name. I count 212 entries like that. I have left the names empty and not guessed.
+6 13:05 anton note 4 | That is how I want it. The parish has copies of some of these years, and I will ask the archive for 1831 to 1834.
+9 10:10 search note 2 | The search page works for the first two books. You can look for a name, a year, or a part of the cemetery.
+9 14:45 reading note 2 | Correction to last week: I had taken a long s for an f in book 2, so "Rosner" had become "Rofner" in 63 entries. All of them are corrected, and I went through book 1 again, where it did not happen.
+10 09:30 anton note 5 | The archive has 1831 and 1832, but not the two years after. The copies arrive on Friday.
+10 12:00 search question 1 | Some entries give the cause of death. Should visitors see that? I have hidden it until you decide.
+10 12:50 anton decision 9 | Leave it hidden, and add a line saying that family members can ask at the office.
+11 17:20 scans note 2 | Books 5 to 8 are photographed. Nothing special, except that book 7 starts from the back.
+12 15:10 reading note 8 | Of the 212 empty names, 97 are filled in from Anton's copies. The remaining 115 stay empty, and the page says why.

@@ -1,0 +1,14 @@
+human: salma
+3 10:00 salma request 0 | Listeners who cannot hear well have asked for the text of every episode. There are 140 old ones. Please start with the most popular and do not publish a text that a person could not follow.
+3 10:20 typist decision 1 | I write the texts, names checks people and places, and publisher puts them beside the episodes. We begin with the 20 that are played most.
+3 17:45 typist note 2 | Six are finished. I am quick when one person speaks, and slow when three do.
+4 09:30 names finding 2 | In episode 31 the guest's name was written in three different ways, and none of them was right. I found the right one on her own page. I am now looking up every guest before the text goes out. For places I use the spelling on the road signs, and for books the title page. When I cannot find somebody, I put the name on a list for Salma and the text waits. At the moment there are two on it, the beekeeper from episode 9 and the man with the lighthouse.
+4 14:15 publisher note 2 | Eleven texts are online. The page now has a button that jumps to the place in the recording.
+4 16:00 salma note 5 | I tried the button and it is great. In episode 12 it jumps about ten seconds too far, though.
+4 16:40 publisher note 6 | True, and not only there. Episodes with an advert at the start are all off by the length of the advert. Three of the eleven are affected, and I have taken the button off those until it is right.
+5 10:10 publisher note 7 | Repaired, and the button is back on all eleven. I listened to one jump in each episode.
+5 13:20 typist question 1 | In episode 47 the guest asks near the end for a sentence to be cut, but it is still in the recording. Should the text have it?
+5 13:50 salma decision 9 | No, and I will cut it from the recording today. Thank you for asking, that should have been done two years ago.
+6 11:30 typist finding 2 | I cannot do episode 58 properly. It was recorded in a café, and I miss roughly one word in six. I would rather leave it out than publish half a text. Can you ask the guest for her notes?
+6 12:10 salma note 11 | Leave it out for now. I will write to her.
+9 15:00 publisher handoff 1 | 19 of the first 20 texts are online. Episode 58 is missing, and its page says so. For the next 40 we now know what to expect: about an hour for an episode with one guest, two to three with several. The names take a quarter of that. All jumps in the 19 have been tried, and the three with an advert were tried twice. What we have not done is ask somebody who really cannot hear well whether the texts read easily. We would like to do that before we go on.

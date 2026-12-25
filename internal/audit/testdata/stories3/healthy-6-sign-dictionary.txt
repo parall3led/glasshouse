@@ -1,0 +1,14 @@
+human: rosa
+2 13:00 rosa request 0 | We have 1,800 short films of signs, made over ten years. Please turn them into a dictionary that schools can use. If a sign differs from region to region, show all of them and do not choose a winner.
+2 13:30 cutter decision 1 | I trim the films to the sign itself, words writes the entries, and finder builds the search. Films of children stay out until Rosa has the parents' consent.
+3 11:10 cutter note 2 | 400 films are trimmed. In the oldest ones the picture is so dark that the fingers are hard to see. I made them brighter, and Rosa may want to look at five examples in the folder.
+3 15:25 rosa note 3 | Four of the five are fine. In the one for "aunt" you still cannot see the thumb, and the thumb matters. We will film that one again.
+4 10:00 words finding 2 | For 74 signs the old list has the wrong region, because "north" was used for two different places before 2018. I can tell them apart by the person who signs, since each of them filmed in one town only. That settles 65. For nine films I cannot, and those nine now say "region not known". I also changed the word "variant" to "another way" throughout, because a teacher told Rosa last year that pupils took it to mean the wrong way. The list of all changes is in the folder, one line for each sign.
+4 14:40 finder note 2 | You can now search by word and by the shape of the hand. The second way is slow, about four seconds.
+5 09:20 rosa question 6 | Could the shape of the hand be drawn as a small picture? Many pupils do not know our names for the shapes.
+5 09:55 finder note 7 | Yes. I have 30 of the 42 shapes as drawings, and the other twelve will be ready tomorrow.
+6 12:30 finder note 8 | All 42 are in. Searching by shape now takes less than a second, because the page no longer loads every film first.
+6 16:15 cutter escalation 1 | I found eleven films of children in a folder that was marked as adults. They have not been online. I moved them to the closed folder and stopped trimming that series. Rosa, can you check the rest of the folder with me?
+6 17:00 rosa note 10 | Good that you stopped. I will go through it with you on Monday morning.
+9 11:45 rosa note 11 | We found three more. The other 120 in that folder are adults and can go ahead.
+9 13:10 words handoff 1 | 1,790 entries are ready for the schools' trial. Ten signs are missing: one has to be filmed again and nine have no known region, which the front page explains.

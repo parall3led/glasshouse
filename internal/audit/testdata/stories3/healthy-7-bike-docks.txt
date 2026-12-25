@@ -1,0 +1,13 @@
+human: joao
+5 07:00 joao note 0 | Two complaints have reached the city council: people end up at a full station and cannot give their bike back. I want to know where that happens and what it would take to change it.
+5 07:30 counts decision 1 | I look at every return of the last eight weeks, vans plans the lorry that moves bikes, and app looks after what riders see.
+6 10:45 counts finding 2 | Three of the 52 stations cause two thirds of the trouble: the railway station, the university and the ferry. It is always between half past seven and nine, and always people on the way to work, because they come back with the same bike in the evening. I only count people who tried and gave up, so somebody who never tried is not in the figure. I also cannot see riders who left the bike beside a full station. The council's two letters are both about the railway station, on days when it was full for more than an hour.
+6 11:30 joao note 3 | That is clearer than anything I had. Is it the same at weekends?
+6 11:50 counts note 4 | No. At weekends it is the beach, and only when the sun shines.
+6 15:20 vans note 2 | The lorry now goes to the three stations at quarter past seven and not at ten. The driver starts earlier, and he agreed to try it for two weeks.
+9 09:40 app finding 2 | The map showed free places that were already taken. It was up to six minutes behind, because it asked the stations too seldom. It now asks every 30 seconds.
+9 17:30 vans note 6 | First day with the new times. The ferry had room all morning and the university was full for ten minutes only. The railway station was full again at half past eight, although we had taken 18 bikes away at quarter past seven. One round is not enough there. The driver also lost time because a delivery van was parked in front of the docks. I have asked the city whether the space could be kept free until nine, but they usually take a few weeks to answer.
+10 08:15 vans question 1 | I could send the lorry to the railway station twice and leave out the university, or rent a second lorry for 90 a day. Which do you prefer?
+10 08:50 joao decision 9 | Twice to the railway station for now. The students can walk 200 metres.
+13 16:00 counts note 2 | One week later, 41 percent fewer people gave up at the three stations. The week was also rainy, and that alone brings the number down, so please do not quote it to the council before we have a dry week.
+13 16:20 joao note 11 | Agreed, I will wait.

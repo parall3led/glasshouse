@@ -1,0 +1,13 @@
+human: signe
+10 09:30 signe request 0 | The new children's show opens on the 28th. We need the sky, the voice and the lights to run together for 35 minutes without anybody touching anything.
+10 10:00 lead decision 1 | sky prepares the pictures, voice the recording, and lights the hall. I start a full run every afternoon at four and write down everything that goes wrong.
+10 17:00 lead note 2 | First run. We stopped after nine minutes, because the sky was already on Saturn while the voice still spoke about the Moon. Up to that point I wrote down six things. Two are for sky: the stars tremble when they turn slowly, and the title is cut off at the bottom. Three are for lights, who came on too brightly at the start. The last is for all of us, the first sentence is hard to hear over the ventilation. I started the clock by hand, so my times may be off by a second.
+11 13:15 sky finding 3 | My pictures ran at 30 a second and the hall's projector shows 25. That is why I was always ahead. I have made all the scenes again at 25.
+11 17:10 lead note 4 | Second run. Picture and voice stay together to the end. The lights came on four seconds too early, and that is rather unpleasant after half an hour of darkness.
+12 10:20 lights note 5 | They now take ten seconds to come up. I also left the green lamps at the stairs on all the time, as the fire inspector wants.
+12 14:00 voice question 1 | The text says that Saturn has 82 moons. More have been found since, and the number keeps changing. Shall we say "more than a hundred"?
+12 14:30 signe decision 7 | Yes, "more than a hundred" will still be true next year.
+13 17:20 lead finding 2 | Third run, good until minute 31. Then the computer for the left half of the dome stopped, and half of the sky was black. It started again by itself after a minute. We do not know the reason yet, and I would not open with this. Signe, we have two weeks.
+13 17:45 signe note 9 | Agreed, no opening until you know. Tell me on Monday if you need the technician.
+16 15:30 sky note 9 | We have the reason. A fan in that computer was full of dust, and it became too hot after half an hour. The fan is new, and the temperature stays level now.
+17 17:15 lead note 11 | Two full runs one after the other without a fault. I will do three more this week before I believe it.

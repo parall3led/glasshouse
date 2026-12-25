@@ -123,6 +123,7 @@ type Report struct {
 
 	Brief        []BriefItem `json:"brief"`          // what to read first, most important first
 	BriefLeftOut int         `json:"brief_left_out"` // unread messages that are not in Brief, not even as one sentence
+	SkimMinutes  float64     `json:"skim_minutes"`   // time in which the list would hold at least a sentence of every unread message
 }
 
 // BriefItem is one unread message, for a human in a hurry.
@@ -204,7 +205,7 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 		}
 		return a.Title < c.Title
 	})
-	r.Brief = b.brief(r.Findings)
+	r.Brief, r.SkimMinutes = b.brief(r.Findings)
 	r.BriefLeftOut = r.Stats.UnreadMessages - len(r.Brief)
 	return r
 }

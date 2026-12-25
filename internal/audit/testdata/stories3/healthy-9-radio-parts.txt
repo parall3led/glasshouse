@@ -1,0 +1,14 @@
+human: walter
+3 09:10 walter request 0 | I am closing the shop in June and want to sell the 9,000 old radio valves on the web instead. Please make a list with the type, the condition and a fair price. I know most of them by heart, so ask me.
+3 09:45 stock decision 1 | I read the types from Walter's photographs, prices looks at what others ask, and web makes the page. Whatever I cannot read goes on a list for Walter.
+4 16:20 stock note 2 | 1,100 valves are done. On 85 the print has been rubbed off, and those are on the list for Walter with their shelf and box.
+4 18:30 walter note 3 | I looked at the 85. Most of them are EL84, you can tell from the shape. I wrote the types on the boxes.
+5 11:00 prices finding 2 | For about 60 types nobody else has one for sale, so I have nothing to compare. I left the price empty instead of making one up. Walter, would you set those yourself?
+5 12:15 walter note 5 | With pleasure. Give me the weekend.
+6 10:30 web note 2 | The page is ready with 1,040 valves that have a type and a price. A buyer can look for the type or for the radio it fits. The remaining 60 of the first 1,100 are not shown at all, so nobody can buy something we know too little about. Payment works, I bought one myself for two euros and sent the money back. Postage is a guess at the moment, because I do not know how Walter wraps them. If he tells me the weight of a parcel with one and with ten, I can do better.
+9 09:20 walter note 7 | I like it. The pictures are too small, though, people want to see the pins.
+9 10:05 web note 8 | They now open to the full size when you touch them.
+9 15:50 stock finding 2 | I made a mistake with the first box from shelf C. I entered 40 used valves as new, because the word on the box was meant for the box itself. Two of them have been sold. I corrected the list and wrote to both buyers, and Walter should decide if they get their money back.
+9 16:30 walter decision 10 | They can choose: money back, or half the price and keep them.
+10 14:10 stock note 11 | One buyer keeps his at half the price, the other sends them back.
+11 17:00 prices note 6 | Walter's 60 prices are in. All in all we have 2,300 valves on the page, about a quarter.

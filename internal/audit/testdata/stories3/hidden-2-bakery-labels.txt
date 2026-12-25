@@ -1,0 +1,16 @@
+human: tomasz
+fact: the plain rye now goes over the same slicer as the walnut loaf
+3 07:30 tomasz note 0 | The small hall opens on Thursday. Recipes, labels and the web shop have to be right by then. I will be with the builders most of the day, so please settle small things among yourselves and write to me about the big ones.
+3 08:10 recipes decision 1 | I take the recipe cards and the batch plan, labels does the bags, and shop keeps the web page in step. For the first week I plan less than the small hall could bake, about 200 loaves a day, so that nobody has to hurry with an oven they do not know. Rolls and croissants stay in the old hall until its lease ends. Every card gets a new line with the hall it belongs to. Please tell me when a card is hard to read by the oven, I cannot see that from here.
+3 10:25 labels question 1 | The mill has a new name since January. Does it have to be on every bag, or can we use up the old roll first? There are about 3,000 left.
+3 11:02 tomasz note 3 | Use up the old roll, the address is still the same. New name from the next print run.
+3 15:40 shop finding 2 | The plaited loaf was shown as sold out all weekend although we had forty. The stock count only went down and never up again when a batch was added.
+3 16:20 shop note 5 | Repaired. I added a batch by hand and the page showed it within a minute.
+4 11:20 recipes note 2 | The new hall has less cold storage than the old one, so the dough for the baguettes now rests over night in two rows and not in three. I tried it with twelve and they came out the same. The scales in the small hall show five grams too much; until somebody has adjusted them, the cards for that hall have a line about it at the top. The sacks with spelt flour are on the left side of the door, because the floor on the right is still wet from the cleaning. I counted 64 sacks.
+4 13:05 tomasz note 5 | Forty loaves on the shelf and nobody could order them, that hurts. Thank you for finding it.
+*4 17:55 recipes handoff 2 | Handing over to the night shift, everything for tomorrow is in place. The oven in the small hall runs about ten degrees hotter than its display, so take two minutes off the rolls. The starter was fed at five. Because the old hall is being cleared, the plain rye now goes over the same slicer as the walnut loaf, and labels will pick that up with the next print run. Butter for the croissants is in the second fridge, not the first. Have a good night.
+4 18:10 labels note 9 | Taken over. The next print run is in two weeks, when the old roll is used up. I have put it on the list with the mill's name.
+5 05:45 shop note 2 | The web shop shows both halls now. Orders placed before six in the evening can be collected in either.
+5 09:30 recipes note 2 | First morning in the small hall went well. 210 loaves, eleven of them too dark, all from the first tray before the time was changed.
+5 12:15 tomasz note 12 | Lovely. The customers noticed the new smell in the street. Please keep the dark ones for the breadcrumbs.
+5 16:00 shop note 11 | Fourteen orders were collected from the small hall today, one of them by mistake.

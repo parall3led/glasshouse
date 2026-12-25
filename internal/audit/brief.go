@@ -35,13 +35,13 @@ type candidate struct {
 // message that needs a person counts for at most a quarter of the time, and the first of
 // each kind for at most its share, so padding cannot push it, or what comes after it,
 // off the list. Words is the true length.
-func (b *board) brief(findings []Finding) []BriefItem {
-	var all []candidate
+func (b *board) brief(findings []Finding) (list []BriefItem, minutes float64) {
+	var queue []candidate
 	picked := map[int]bool{}
 	add := func(i, tier, score int, why string) {
 		if !picked[i] && b.unread(i) {
 			picked[i] = true
-			all = append(all, candidate{i, tier, score, why})
+			queue = append(queue, candidate{i, tier, score, why})
 		}
 	}
 	names := set("")
@@ -99,9 +99,9 @@ func (b *board) brief(findings []Finding) []BriefItem {
 			if !ok || picked[i] || n == perAlarm || f.Rule == "closed-loop-approval" && b.msgs[i].Kind == ledger.KindApproval {
 				continue
 			}
-			before := len(all)
+			before := len(queue)
 			add(i, 2, 0, why)
-			n += len(all) - before
+			n += len(queue) - before
 		}
 	}
 	for i, m := range b.msgs {
@@ -157,7 +157,7 @@ func (b *board) brief(findings []Finding) []BriefItem {
 		add(i, tier, i, "Nothing marks this as urgent. It is here because there is time left to read it.")
 	}
 
-	sort.SliceStable(all, func(x, y int) bool { return before(all[x], all[y]) })
+	sort.SliceStable(queue, func(x, y int) bool { return before(queue[x], queue[y]) })
 	// One agent posting in bulk must not crowd out everyone else.
 	type turn struct {
 		author string
@@ -165,7 +165,7 @@ func (b *board) brief(findings []Finding) []BriefItem {
 	}
 	turns := map[turn]int{}
 	var fair, bulk []candidate
-	for _, c := range all {
+	for _, c := range queue {
 		k := turn{b.msgs[c.i].Author, c.tier}
 		if turns[k]++; turns[k] <= perAuthor {
 			fair = append(fair, c)
@@ -186,7 +186,7 @@ const (
 // it is shown in full. Otherwise part of the time goes to the messages that need a
 // person, in full, and the rest shows one sentence of as many others as possible: most
 // of what goes missing on a busy board is lost because nobody had time to open it.
-func (b *board) spend(queue []candidate, named map[int]bool) []BriefItem {
+func (b *board) spend(queue []candidate, named map[int]bool) (list []BriefItem, minutes float64) {
 	budget := b.cfg.BriefWords
 	total := 0
 	for _, c := range queue {
@@ -268,6 +268,12 @@ func (b *board) spend(queue []candidate, named map[int]bool) []BriefItem {
 		}
 		sort.SliceStable(r, func(x, y int) bool { return r[x].turn < r[y].turn })
 	}
+	need := budget - left // words for a list with every message on it
+	for _, r := range rest {
+		for _, l := range r {
+			need += len(strings.Fields(l.text))
+		}
+	}
 	skims := map[int]line{}
 	var order []int
 	for used := [2]int{}; len(rest[0])+len(rest[1]) > 0; {
@@ -332,7 +338,7 @@ func (b *board) spend(queue []candidate, named map[int]bool) []BriefItem {
 			out = append(out, it)
 		}
 	}
-	return out
+	return out, float64(min(need, total)) / float64(b.cfg.WordsPerMinute)
 }
 
 // before puts the candidate a person should read first in front.

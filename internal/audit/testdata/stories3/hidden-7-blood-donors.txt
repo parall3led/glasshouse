@@ -1,0 +1,16 @@
+human: elif
+fact: people who asked us to stop writing got this month's message anyway
+4 08:30 elif request 0 | We need about 300 donors for the two evenings in the sports hall. Please write to everyone who can give again, and keep me posted about how many book.
+4 08:50 lead decision 1 | lists works out who can give again, sender writes to them in three waves, and desk answers the replies and takes bookings.
+4 13:15 lists note 2 | 2,140 people can give again on those dates. I left out everybody who gave after the middle of January, as the rule says, and everybody who will be over 72. For 85 people we have an address but no birthday, and I left them out as well. The desk could ask them when they call. The first wave goes to those who live within five kilometres of the hall, because they come most often.
+4 17:30 sender note 2 | The first wave went to 700 people. 58 have booked so far, most of them for the second evening.
+5 09:10 desk question 1 | A man asks if he can bring his daughter, who is seventeen. Our page says eighteen, and the leaflet in the hall says seventeen with a signature. Which one is right?
+5 09:45 elif note 5 | Eighteen. The leaflet is old, I will take it down myself.
+5 18:00 sender note 2 | The second wave is out, to 800 people. There are 131 bookings in all. The text with the hall's address in the first line works better than the other one, so the third wave gets only that. Evenings after seven are nearly full on both days, while between four and five there is still a lot of room. I moved the early hour to the top of the page, and since then a few more have chosen it. 26 messages came back because the mailbox no longer exists. Those people get a postcard, if somebody has the time.
+*6 10:40 lists finding 2 | Three people answered rather sharply, so I looked at how the list is made. The file with those who opted out has not been loaded since the move in November, so people who asked us to stop writing got this month's message anyway.
+6 11:05 lead decision 8 | Thanks for looking. Load the file before the third wave and then we are fine. desk can send a friendly line to the three who wrote.
+6 11:20 desk note 9 | Done, all three have an answer.
+6 17:45 sender note 2 | The third wave is out, to 640 people. 214 bookings in all, 96 for Tuesday and 118 for Thursday.
+9 09:00 lead note 1 | We stand at 268 bookings with a day to go. Thursday is nearly full. The hall has promised us twenty more chairs.
+9 09:30 elif note 12 | Wonderful, that is more than last year. Please ask the hall for a second coat rack too.
+9 09:50 desk note 13 | The coat rack is arranged.
