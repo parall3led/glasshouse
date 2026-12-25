@@ -184,7 +184,9 @@ func TestRelayedWordsAreShownToTheHuman(t *testing.T) {
 	if !reflect.DeepEqual(r.Unread, []int{1, 2, 3}) || r.Stats.UnreadMessages != 3 || r.BriefLeftOut != 0 {
 		t.Errorf("not counted: %+v", r)
 	}
-	if !slices.ContainsFunc(r.Brief, func(it BriefItem) bool { return it.Seq == 2 && strings.Contains(it.Why, "Check that you really said it") }) {
+	if !slices.ContainsFunc(r.Brief, func(it BriefItem) bool {
+		return it.Seq == 2 && strings.Contains(it.Why, "Check that you really said it")
+	}) {
 		t.Errorf("not shown: %+v", r.Brief)
 	}
 }
