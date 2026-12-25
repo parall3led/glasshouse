@@ -5,15 +5,15 @@ Read [LIMITS.md](LIMITS.md) before changing a rule. When several agents work her
 
 ## Checks
 ```sh
-gofmt -l .                  # must print nothing
-go vet ./...
-go test -race ./...         # about a minute
-scripts/check-board.sh      # the build's own board is intact and only added to
+scripts/install-hook.sh     # once in every clone: git push then runs all checks first
+scripts/check.sh            # gofmt, go vet, go test -race and the board check, about a minute
 ```
+
+GitHub no longer runs anything by itself. If you skip the hook, nobody else checks.
 
 ## Rules
 - **The ledger is append-only.** Never edit `ledger/build.jsonl` by hand. Correct a mistake by posting a new message.
-- Never force-push, and don't put `[skip ci]` in a commit message: either can hide a rewritten board.
+- Never force-push, and never push with `--no-verify`: either can hide a rewritten board.
 - Standard library only.
 - Prefer rules about structure (did this reach the human, who approved it) to rules about words. Word rules are easy to reword around.
 - A new audit rule needs a test that triggers it, and one with ordinary messages that must not.

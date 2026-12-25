@@ -113,6 +113,8 @@ func TestFlagsAfterTheTextAreRefused(t *testing.T) {
 	cli(t, 0, "post", "-as", "bot", "--", "The flag", "-kind", "is odd.")
 	contains(t, cli(t, 0, "read"), "The flag -kind is odd.")
 	cli(t, 2, "ack", "-as", "h", "1", "-key", "k")
+	cli(t, 2, "post", "-as", "bot", "-", "see") // would have dropped the piped text
+	cli(t, 2, "post", "-as", "bot", "see", "-")
 }
 
 // "audit other.jsonl" used to report on the usual board as if it were the other one.

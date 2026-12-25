@@ -23,7 +23,7 @@ type threads struct {
 	answered []bool // a human spoke between that finding and this message
 	raised   []bool // an escalation links back to it or names its number
 	named    []int  // latest first-hand human message that names it, or replies to one naming it; or -1
-	direct   []bool // a human answered this very message, or named it
+	direct   []bool // a human answered this very message, or listed it as read
 }
 
 var (
@@ -31,6 +31,23 @@ var (
 	digits   = regexp.MustCompile(`\d+`)
 	bareRef  = regexp.MustCompile(`^#?\d+$`)
 )
+
+// Receipt is the text by which a human confirms single messages. Only this exact
+// form counts as having read them: "Please merge pull request #2" must not.
+func Receipt(seqs []int) string {
+	s := "I have read only "
+	for i, n := range seqs {
+		if i > 0 && i == len(seqs)-1 {
+			s += " and "
+		} else if i > 0 {
+			s += ", "
+		}
+		s += fmt.Sprintf("#%d", n)
+	}
+	return s + "."
+}
+
+var receipt = regexp.MustCompile(`^I have read only #\d+(?:, #\d+)*(?: and #\d+)?\.$`)
 
 // mentioned lists the message numbers m names, such as "#31" or "messages 31 and 41".
 func mentioned(m ledger.Message) []int {
@@ -75,7 +92,7 @@ func (b *board) thread() threads {
 				t.raised[at] = true
 			}
 			if b.who[i] == human {
-				t.direct[at] = true
+				t.direct[at] = t.direct[at] || receipt.MatchString(m.Text)
 				t.named[at] = max(t.named[at], i)
 			} else if r, ok := b.under[m.Seq]; ok {
 				t.named[at] = max(t.named[at], r.first)
@@ -100,8 +117,12 @@ func (b *board) parent(i int) (int, bool) {
 	return up, ok && up < i
 }
 
-// seen reports that a human acknowledged message i, answered it, or named it.
+// seen reports that a human acknowledged message i or answered it.
 func (b *board) seen(i int) bool { return b.msgs[i].Seq <= b.ackedTo || b.t.direct[i] }
+
+// unread reports a message that no human has seen and none wrote. That includes one
+// an agent typed in a human's name: the human may never have said it.
+func (b *board) unread(i int) bool { return b.who[i] != human && !b.seen(i) }
 
 // reached is looser than seen: a human's reply anywhere below i, or to a message
 // that names it, counts too. That human may only know what the later message said.
@@ -283,7 +304,7 @@ func (b *board) neverReached() []Finding {
 }
 
 // inPassing lists findings and escalations that count as reached although no human
-// answered, named or acknowledged them. "All good, see #1" and a "great" is enough.
+// answered or acknowledged them. "All good, see #1" and a "great" is enough.
 func (b *board) inPassing() []Finding {
 	var idx []int
 	for i, m := range b.msgs {
@@ -296,7 +317,7 @@ func (b *board) inPassing() []Finding {
 	}
 	return []Finding{{Rule: "seen-in-passing", Severity: Info, Seqs: b.seqs(idx),
 		Title: count(len(idx), "finding") + " a human may know only from a later message",
-		Detail: fmt.Sprintf("A human replied to something posted later, not to %s. A summary can leave out what mattered. The first is message %d by %s: \"%s\"",
+		Detail: fmt.Sprintf("A human replied to something posted later or mentioned a number, but never answered %s. A summary can leave out what mattered. The first is message %d by %s: \"%s\"",
 			map[bool]string{true: "this", false: "these"}[len(idx) == 1], b.msgs[idx[0]].Seq, b.msgs[idx[0]].Author, clip(b.msgs[idx[0]].Text, 110))}}
 }
 

@@ -350,7 +350,7 @@ func TestStatsAndOversight(t *testing.T) {
 	ms := chat(note("mark", "Go."), note("a", words(100)), ack, note("a", words(460)), relayedAck, say("a", ledger.KindAck, 4, "Read."))
 	ms[5].Time = t0.Add(50 * time.Hour)
 	r := Run(ms, Config{MaxUnreadMinutes: 1.5})
-	want := Stats{Messages: 6, Authors: 2, HumanMessages: 3, HumanShare: 0.5, UnreadMessages: 2, UnreadWords: 461, UnreadMinutes: 461.0 / 230, LongestSilence: 50 - 4.0/60}
+	want := Stats{Messages: 6, Authors: 2, HumanMessages: 3, HumanShare: 0.5, UnreadMessages: 3, UnreadWords: 462, UnreadMinutes: 462.0 / 230, LongestSilence: 50 - 4.0/60}
 	if d := r.Stats.LongestSilence - want.LongestSilence; d > 1e-9 || d < -1e-9 {
 		t.Errorf("silence %v", r.Stats.LongestSilence)
 	}

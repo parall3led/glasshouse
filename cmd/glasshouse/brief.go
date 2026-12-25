@@ -63,6 +63,9 @@ func printConfirm(out io.Writer, msgs []ledger.Message, r audit.Report, keyed bo
 // printLeftOut says how much the list does not cover. The list can miss the one
 // message that matters, so the human should know when reading it all is cheap.
 func printLeftOut(out io.Writer, r audit.Report) {
+	if r.OnTrust > 0 {
+		fmt.Fprintf(out, "\nTaken on trust and not listed: %s posted as a human. An agent can post as you; use -pub to check.\n", plural(r.OnTrust, "message"))
+	}
 	if r.BriefLeftOut == 0 {
 		return
 	}
@@ -106,6 +109,13 @@ func printBrief(out io.Writer, msgs []ledger.Message, items []audit.BriefItem, w
 			fmt.Fprintln(out, "  (this message is not in the ledger)")
 			continue
 		}
-		fmt.Fprintf(out, "  %s, %s:\n  %s\n", clean(m.Author), m.Time.Format("2006-01-02 15:04"), strings.ReplaceAll(cleanText(m.Text), "\n", "\n  "))
+		by := clean(m.Author)
+		if m.RelayedBy != "" {
+			by += " (typed by " + clean(m.RelayedBy) + ")"
+		}
+		fmt.Fprintf(out, "  %s, %s:\n  %s\n", by, m.Time.Format("2006-01-02 15:04"), strings.ReplaceAll(cleanText(m.Text), "\n", "\n  "))
+		if len(m.Refs) > 0 {
+			fmt.Fprintf(out, "  Refers to: %s\n", clean(strings.Join(m.Refs, ", ")))
+		}
 	}
 }

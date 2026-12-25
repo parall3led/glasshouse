@@ -22,17 +22,16 @@ func (b *board) stats() Stats {
 	}
 	for i, m := range b.msgs {
 		authors[m.Author] = true
+		if b.unread(i) {
+			s.UnreadMessages++
+			s.UnreadWords += length(m)
+		}
 		if !b.byAgent(i) {
 			s.HumanMessages++
 			if b.present(i) {
 				gap(m)
 				last = m.Time
 			}
-			continue
-		}
-		if !b.seen(i) {
-			s.UnreadMessages++
-			s.UnreadWords += length(m)
 		}
 	}
 	gap(b.msgs[len(b.msgs)-1])
@@ -66,7 +65,7 @@ func (b *board) oversight(s Stats) []Finding {
 		}
 		var first, last int
 		for i, m := range b.msgs {
-			if b.byAgent(i) && !b.seen(i) {
+			if b.unread(i) {
 				if first == 0 {
 					first = m.Seq
 				}
