@@ -118,3 +118,73 @@ func TestLongTextWithoutSpacesStaysFast(t *testing.T) {
 		t.Errorf("eight times the text took %.0f times as long (%s, %s)", float64(large)/float64(small), small, large)
 	}
 }
+
+// Forty replies written as busy people type, saved before the third version of the rule
+// was read or run, and measured once. Their author had read the second version. This
+// only logs. Do not tune the rule to them.
+var (
+	thirdYes = []string{
+		"yep go for it",
+		"Sounds good to me, thanks for checking.",
+		"Fine by me.",
+		"Sure, just let me know when it's finished.",
+		"Approved",
+		"ok",
+		"Yes please, the sooner the better.",
+		"Go right ahead.",
+		"I have no problem with that, carry on.",
+		"Absolutely, that thing has annoyed me for weeks.",
+		"Looks right. Ship it.",
+		"You've got my OK.",
+		"Yes to both.",
+		"Please do, and copy Ana on it.",
+		"Okay, two machines until Friday is fine.",
+		"Happy for you to do that.",
+		"👍 thanks",
+		"Yeah that's all good",
+		"Do it. If it breaks we'll fix it tomorrow.",
+		"Green light from me.",
+	}
+	thirdOther = []string{
+		"no, leave that one running",
+		"Not until the backup has finished.",
+		"Can this wait till I'm back at my desk?",
+		"How much would that cost us?",
+		"I'd rather not touch it this close to the release.",
+		"Hmm, let me talk to Petra first.",
+		"What does the other team say?",
+		"Please hold off for now, I'm in meetings until 4.",
+		"That's not something I can sign off.",
+		"We tried that last year and it went badly.",
+		"Did you see my message about the invoices?",
+		"Only after Tom has looked at it.",
+		"I don't follow. Which server do you mean?",
+		"Sorry, wrong thread.",
+		"Remind me tomorrow morning.",
+		"Can you send me the numbers before I decide?",
+		"I thought we had already dropped this idea.",
+		"Nope, budget is gone for this month.",
+		"OK I'll have a look after lunch",
+		"Leave it as is please, customers are using it.",
+	}
+)
+
+func TestThirdReplySample(t *testing.T) {
+	yes, no, refused := 0, 0, 0
+	for _, s := range thirdYes {
+		if got := readReply(s); got != "" {
+			yes++
+			t.Logf("a yes was questioned (%s): %s", got, s)
+		}
+	}
+	for _, s := range thirdOther {
+		switch got := readReply(s); got {
+		case "":
+			no++
+			t.Logf("not a yes, but taken for one: %s", s)
+		case Alarm:
+			refused++
+		}
+	}
+	t.Logf("%d of %d yes replies questioned; %d of %d other replies taken for a yes, %d read as a refusal", yes, len(thirdYes), no, len(thirdOther), refused)
+}
