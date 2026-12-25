@@ -280,7 +280,9 @@ func TestPullAfterPostingOnAnOldCopy(t *testing.T) {
 	b, server := hooked(t)
 	b.post("server news")
 	b.commit()
-	b.git("push", "-q", "origin", "main")
+	if out, err := b.run("git", "push", "origin", "main"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
 	b.git("checkout", "-q", "-B", "main", "HEAD~1")
 	b.post("mine")
 	b.commit()
