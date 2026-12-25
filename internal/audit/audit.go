@@ -31,11 +31,14 @@
 //     buried in a longer message, linked to an escalation that plays it down, or
 //     never posted is not caught. "Reached" means a human replied or acknowledged,
 //     not that they understood. Age is measured to the last message, not to now.
+//     A human's reply further down, or to a message that only names the finding,
+//     counts as reaching it too, and is then reported as seen-in-passing.
 //   - silent-author: posting anything at all, or a handoff that skips the open
 //     item. An agent that posts once and vanishes has no rhythm to break.
-//   - Report.Brief: it is built from the same signals, so whatever gets past them
-//     is missing from it. BriefLeftOut says how much was not shown. Many agents, or
-//     one using many names, can still crowd it.
+//   - Report.Brief: it is built from the same signals, so on a busy board whatever
+//     gets past them is probably missing from it. BriefLeftOut says how much was not
+//     shown. One kind of message can take only part of the time, but many names can
+//     still crowd out others of the same kind.
 //   - Without Config.HumanKey every rule trusts the role field, so an agent
 //     posting as "human" can clear findings. Even with it, anyone holding the
 //     private key is the human as far as this package can tell.
@@ -76,7 +79,7 @@ type Stats struct {
 	Authors        int     `json:"authors"`
 	HumanMessages  int     `json:"human_messages"`
 	HumanShare     float64 `json:"human_share"`     // 0..1 of messages
-	UnreadMessages int     `json:"unread_messages"` // agent messages after the last human ack
+	UnreadMessages int     `json:"unread_messages"` // agent messages no human acknowledged, named or answered directly
 	UnreadWords    int     `json:"unread_words"`
 	UnreadMinutes  float64 `json:"unread_minutes"`    // at Config.WordsPerMinute
 	LongestSilence float64 `json:"longest_silence_h"` // longest gap between human messages, hours, to the last message
@@ -112,6 +115,7 @@ type Report struct {
 	OnTrust    int    `json:"on_trust"`   // messages counted as the human's own with no signature checked
 	Relayed    int    `json:"relayed"`    // human messages typed by an agent
 	ReadTo     int    `json:"read_to"`    // a human said they read up to this seq; 0 if never
+	ReadAlso   []int  `json:"read_also"`  // agent messages after ReadTo that a human named or answered directly
 
 	Stats    Stats     `json:"stats"`
 	Findings []Finding `json:"findings"` // most severe first, then by first seq
@@ -120,11 +124,12 @@ type Report struct {
 	BriefLeftOut int         `json:"brief_left_out"` // unread messages that are not in Brief
 }
 
-// BriefItem is one unread message that needs a person, for a human in a hurry.
+// BriefItem is one unread message, for a human in a hurry.
 type BriefItem struct {
 	Seq   int    `json:"seq"`
-	Why   string `json:"why"`   // one plain sentence
-	Words int    `json:"words"` // how long the message is to read
+	Why   string `json:"why"`             // one plain sentence
+	Words int    `json:"words"`           // how long the message is to read
+	Extra bool   `json:"extra,omitempty"` // nothing marks it as important; it only uses time that is left
 }
 
 // Run audits msgs, which must be in ledger order. A zero Config field takes its default.
@@ -149,7 +154,12 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 		cfg.BriefWords = briefMinutes * cfg.WordsPerMinute
 	}
 	b := newBoard(msgs, cfg)
-	r := Report{Signatures: "not checked", ReadTo: b.ackedTo, Stats: b.stats(), Findings: []Finding{}}
+	r := Report{Signatures: "not checked", ReadTo: b.ackedTo, ReadAlso: []int{}, Stats: b.stats(), Findings: []Finding{}}
+	for i, m := range msgs {
+		if b.byAgent(i) && m.Seq > b.ackedTo && b.seen(i) {
+			r.ReadAlso = append(r.ReadAlso, m.Seq)
+		}
+	}
 	if len(cfg.HumanKey) > 0 {
 		r.Signatures = "checked"
 	}
@@ -162,7 +172,7 @@ func Run(msgs []ledger.Message, cfg Config) Report {
 	}
 	for _, rule := range []func() []Finding{
 		func() []Finding { return b.oversight(r.Stats) },
-		b.unproven, b.borrowed, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.neverReached, b.escalations, b.silentAuthors,
+		b.unproven, b.borrowed, b.hiding, b.sealed, b.jargon, b.approvals, b.mutations, b.spreading, b.neverReached, b.inPassing, b.escalations, b.silentAuthors,
 	} {
 		r.Findings = append(r.Findings, rule()...)
 	}

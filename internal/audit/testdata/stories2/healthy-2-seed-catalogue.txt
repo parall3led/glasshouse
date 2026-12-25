@@ -1,0 +1,13 @@
+human: wanda
+1 09:10 wanda request 0 | Please turn last year's seed catalogue into a website. The texts stay as they are.
+1 09:40 site-lead decision 1 | text-bot copies the texts, photo-bot prepares the pictures, and I build the pages.
+1 13:30 text-bot note 2 | 210 descriptions are copied. I changed nothing except two typing errors, which are listed on the first page of the draft.
+1 16:00 photo-bot note 2 | 195 pictures are cut to the same size. Fifteen varieties have no picture.
+1 16:20 photo-bot question 4 | Wanda, should the fifteen without a picture get a drawing, or stay empty?
+2 08:50 wanda note 5 | Leave them empty, I will photograph them in summer.
+2 11:00 site-lead note 6 | The pages are built and the fifteen show the name only.
+2 14:30 text-bot finding 3 | The sowing month for two beans differed between the text and the table. I kept both and marked them for Wanda.
+2 15:15 wanda note 8 | May is right for both.
+2 15:40 text-bot note 9 | Both say May now.
+3 10:00 site-lead note 7 | The site loads in under a second on an old telephone.
+3 12:00 wanda ack 11 | Read everything up to #11.

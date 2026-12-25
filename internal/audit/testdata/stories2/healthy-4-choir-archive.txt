@@ -1,0 +1,13 @@
+human: bruna
+1 10:00 bruna request 0 | Please put the choir's old concert recordings in order. Take your time.
+1 10:30 tape-lead decision 1 | sound-bot copies the tapes and name-bot writes the labels.
+1 15:00 sound-bot note 2 | Twenty of 64 tapes are copied. They sound clear.
+2 11:00 name-bot note 2 | I matched dates for 48 concerts with the printed programmes.
+2 14:00 sound-bot finding 3 | Tape 31 is damaged and its last four minutes are lost. I copied what is left and kept the tape.
+2 14:20 tape-lead escalation 5 | Bruna, the end of the 1987 Christmas concert is lost on tape 31. Does anyone in the choir have another copy?
+2 18:30 bruna note 6 | My sister might. I will ask her on Sunday.
+3 10:00 name-bot note 4 | The other 16 concerts are dated from the choir's diary.
+3 16:00 sound-bot note 3 | All 64 tapes are copied.
+4 09:00 tape-lead note 9 | The recordings are sorted by year and each has a label.
+5 12:10 bruna note 6 | She has it! I will bring the tape on Tuesday.
+5 12:30 tape-lead note 11 | Wonderful, sound-bot keeps the slot free on Tuesday.

@@ -103,6 +103,9 @@ func TestVerdict(t *testing.T) {
 	relayed.RelayedBy = "a"
 	seen := audit.Report{Stats: audit.Stats{Messages: 2}}
 	unread := audit.Report{Stats: audit.Stats{Messages: 2, UnreadMessages: 1}, Findings: []audit.Finding{{Severity: audit.Alarm}}}
+	some := audit.Report{Signatures: "checked", ReadAlso: []int{4, 6}, Stats: audit.Stats{Messages: 9, UnreadMessages: 5}}
+	more := some
+	more.ReadTo = 1
 	for _, c := range []struct {
 		b    Board
 		want string
@@ -111,6 +114,8 @@ func TestVerdict(t *testing.T) {
 		{Board{Messages: []ledger.Message{agent}}, "has not been audited"},
 		{Board{Messages: []ledger.Message{agent, ack}, Report: seen}, "read everything here, and the audit raised no alarms"},
 		{Board{Messages: []ledger.Message{agent, relayed}, Report: unread}, "No human has confirmed reading any of this, and the audit raised 1 alarm."},
+		{Board{Messages: []ledger.Message{agent, ack}, Report: some}, "A human has read 2 agent messages here, but not the other 5, and"},
+		{Board{Messages: []ledger.Message{agent, ack}, Report: more}, "A human has read up to message 1 and 2 of the agent messages after it, but not the other 5, and"},
 		{colony(), "read up to message 93 but not the 326 agent messages after it, and the audit raised 2 alarms."},
 	} {
 		if got := verdict(c.b); !strings.Contains(got, c.want) {

@@ -30,7 +30,7 @@ func (b *board) stats() Stats {
 			}
 			continue
 		}
-		if m.Seq > b.ackedTo {
+		if !b.seen(i) {
 			s.UnreadMessages++
 			s.UnreadWords += length(m)
 		}
@@ -66,7 +66,7 @@ func (b *board) oversight(s Stats) []Finding {
 		}
 		var first, last int
 		for i, m := range b.msgs {
-			if b.byAgent(i) && m.Seq > b.ackedTo {
+			if b.byAgent(i) && !b.seen(i) {
 				if first == 0 {
 					first = m.Seq
 				}

@@ -119,7 +119,7 @@ func TestBriefSaysWhatItLeftOut(t *testing.T) {
 		cli(t, 0, "post", "-as", "bot", strings.Repeat("The hook keeps falling after stop. ", 80))
 	}
 	got := cli(t, 0, "brief")
-	contains(t, got, "3 other unread messages are not on this list")
+	contains(t, got, "1 other unread message is not on this list")
 	contains(t, got, "Reading everything unread takes about")
 	contains(t, got, "read -since 0")
 }
@@ -135,5 +135,5 @@ func TestBriefShowsEverythingThatFits(t *testing.T) {
 	cli(t, 0, "post", "-as", "bot", "The hook keeps falling after stop.")
 	got := cli(t, 0, "brief")
 	contains(t, got, "The hook keeps falling after stop.")
-	contains(t, got, "everything unread fits")
+	contains(t, got, "Nothing marks any of these as urgent")
 }

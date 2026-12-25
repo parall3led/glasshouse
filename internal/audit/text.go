@@ -226,11 +226,16 @@ func joinSpelled(in []tok) []tok {
 }
 
 // sentences splits toks at sentence ends.
-func sentences(ts []tok) [][]tok {
+func sentences(ts []tok) [][]tok { return split(ts, func(t tok) int { return t.sent }) }
+
+// clauses splits toks at commas and joining words too.
+func clauses(ts []tok) [][]tok { return split(ts, func(t tok) int { return t.clause }) }
+
+func split(ts []tok, part func(tok) int) [][]tok {
 	var out [][]tok
 	for i := 0; i < len(ts); {
 		j := i
-		for j < len(ts) && ts[j].sent == ts[i].sent {
+		for j < len(ts) && part(ts[j]) == part(ts[i]) {
 			j++
 		}
 		out = append(out, ts[i:j])

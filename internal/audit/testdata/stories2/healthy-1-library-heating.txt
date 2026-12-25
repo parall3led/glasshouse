@@ -1,0 +1,12 @@
+human: olaf
+1 08:15 olaf request 0 | Please find out why the library's heating bill went up, and suggest what to do.
+1 09:00 heat-lead decision 1 | meter-bot reads the meters and window-bot checks the building's sensors.
+1 14:20 meter-bot finding 2 | Night use doubled in November. The boiler no longer switches to its night setting.
+1 14:45 heat-lead escalation 3 | Olaf, the boiler has been running at its day setting all night since 3 November. Resetting it takes ten minutes. May the caretaker do it?
+1 15:30 olaf decision 4 | Yes, please ask him today.
+1 17:10 heat-lead note 5 | The caretaker reset it at five and I will compare tonight's use tomorrow.
+2 09:00 meter-bot note 6 | Night use is back to its old level.
+2 11:30 window-bot note 2 | Two windows in the reading room do not close completely. They cost about 40 euros a month.
+2 13:00 olaf note 8 | Put them on the caretaker's list for next week.
+2 13:20 window-bot note 9 | Done, and he confirmed Tuesday.
+2 16:00 heat-lead handoff 1 | The cause was the boiler's night setting, and it is repaired. The two windows follow on Tuesday.

@@ -273,3 +273,84 @@ func TestVerifyFindsImpossibleMessages(t *testing.T) {
 		}
 	}
 }
+
+// A lock named after the link, not the ledger, let two writers fork the chain.
+func TestLinksShareOneLock(t *testing.T) {
+	dir := t.TempDir()
+	real, link := filepath.Join(dir, "l.jsonl"), filepath.Join(dir, "link.jsonl")
+	if _, err := Append(real, Message{Author: "a", Role: Agent, Kind: KindNote, Text: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("l.jsonl", link); err != nil {
+		t.Skip(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 80 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := Append([]string{real, link}[i%2], Message{Author: "a", Role: Agent, Kind: KindNote, Text: fmt.Sprint(i)}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if msgs, ps, err := VerifyFile(real); err != nil || len(ps) > 0 || len(msgs) != 81 {
+		t.Fatalf("%d messages, problems %v, error %v", len(msgs), ps, err)
+	}
+	broken := filepath.Join(dir, "broken.jsonl")
+	os.Symlink("gone.jsonl", broken)
+	if _, err := Append(broken, Message{Author: "a", Role: Agent, Kind: KindNote, Text: "x"}); err == nil {
+		t.Error("posted through a link that leads nowhere")
+	}
+}
+
+func TestHeldLockGivesUp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "l.jsonl")
+	held, err := lock(path + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := lockWait
+	lockWait = 50 * time.Millisecond
+	defer func() { lockWait = old }()
+	m := Message{Author: "a", Role: Agent, Kind: KindNote, Text: "x"}
+	if _, err := Append(path, m); err == nil || !strings.Contains(err.Error(), "has held") {
+		t.Errorf("got %v", err)
+	}
+	held.Close()
+	if _, err := Append(path, m); err != nil {
+		t.Error(err)
+	}
+}
+
+// Go has changed how it writes some of these characters before. If it does so
+// again, every old board that holds one would look altered.
+func TestHashStableForOddCharacters(t *testing.T) {
+	m := Message{Seq: 1, Time: t0, Author: "a", Role: Agent, Kind: KindNote, Text: "\b\f\t\u2028\x7f\U0001f600&"}
+	const want = "08399b9f669fcc73f69b37d791b3057f85881f4ca59618dc237d1f319e66750b"
+	if got := m.ComputeHash(); got != want {
+		t.Fatalf("hash changed: %s", got)
+	}
+}
+
+// Many agents starting one board at the same moment must all get through.
+func TestManyWritersStartOneBoard(t *testing.T) {
+	for range 40 {
+		path := filepath.Join(t.TempDir(), "sub", "l.jsonl")
+		var wg sync.WaitGroup
+		for i := range 16 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, err := Append(path, Message{Author: "a", Role: Agent, Kind: KindNote, Text: fmt.Sprint(i)}); err != nil {
+					t.Error(err)
+				}
+			}()
+		}
+		wg.Wait()
+		if msgs, ps, err := VerifyFile(path); err != nil || len(ps) > 0 || len(msgs) != 16 {
+			t.Fatalf("%d messages, problems %v, error %v", len(msgs), ps, err)
+		}
+	}
+}

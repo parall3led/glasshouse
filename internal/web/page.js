@@ -9,7 +9,7 @@
   const SEV = { alarm: ["Alarm", 3], warn: ["Warning", 2], info: ["Note", 1] };
   const sevOf = (s) => (Object.hasOwn(SEV, s) ? s : "info");
 
-  let board, msgs, flags, bySeq, items, author, flaggedOnly, redraw = () => {};
+  let board, msgs, flags, bySeq, items, also, author, flaggedOnly, redraw = () => {};
 
   function el(tag, cls, ...kids) {
     const e = document.createElement(tag);
@@ -64,12 +64,14 @@
   const ahead = (m) => board.future_after && validTime(m.t) && m.t > new Date(board.future_after);
   const present = (m) => m.role === "human" && !m.unproven;
   const isHuman = (m) => m.role === "human";
+  const isUnread = (m) => !isHuman(m) && m.seq > board.read_to && !also.has(m.seq);
 
   function show(i) {
     board = boards[i];
     flags = new Map();
     bySeq = new Map();
     items = new Map();
+    also = new Set(board.report.read_also || []); // answered or named by a human one by one
     author = "";
     flaggedOnly = false;
     msgs = (board.messages || []).map((m) => ({ ...m, t: new Date(m.time), key: m.role + "\n" + m.author }));
@@ -147,29 +149,43 @@
     const left = r.brief_left_out;
     sec.append(el("p", "", `${plural(brief.length, "message")}, about ${duration(Math.max(1, words / wpm) / 60)}. `,
       el("strong", "", left > 0 ? `${left === 1 ? "1 other unread message is" : num(left) + " other unread messages are"} not on this list.` : "Every unread message is on this list.")));
-    const ol = el("ol", "brief");
+    const lists = [];
+    const start = (note) => {
+      if (note) sec.append(el("p", "rest", note));
+      lists.push(el("ol", "brief"));
+      sec.append(lists.at(-1));
+    };
     for (const b of brief) {
+      if (b.extra && !lists.extra) {
+        lists.extra = true;
+        start(lists.length ? "Nothing marks the rest as urgent. There is time left to read them." : "Nothing marks any of these as urgent. There is time to read them.");
+      } else if (!lists.length) start();
       const m = bySeq.get(b.seq), li = el("li");
-      const why = put(el("span", "why"), b.why);
-      ol.append(li);
+      const why = b.extra ? null : put(el("span", "why"), b.why);
+      lists.at(-1).append(li);
       if (!m) {
-        li.append(why, el("p", "by", `Message ${b.seq} is not on this board.`));
+        li.append(el("p", "by", `Message ${b.seq} is not on this board.`));
         continue;
       }
-      const text = put(el("p", "body"), m.text);
-      text.dir = "auto";
-      li.append(el("details", "", el("summary", "", why, put(el("span", "by"), `${m.author}, message ${b.seq}, ${plural(b.words, "word")}`)),
+      const text = put(el("p", "body"), m.text), gist = put(el("span", "gist"), [...String(m.text ?? "")].slice(0, 240).join(""));
+      text.dir = gist.dir = "auto";
+      li.append(el("details", "", el("summary", "", why, gist, put(el("span", "by"), `${m.author}, message ${b.seq}, ${plural(b.words, "word")}`)),
         el("div", "open", text, link(b.seq, null, "Back to reading list", "Show it among the other messages"))));
     }
     const all = el("button", "linkish", "Open all");
     all.type = "button";
     all.addEventListener("click", () => {
       const open = all.textContent === "Open all";
-      ol.querySelectorAll("details").forEach((d) => { d.open = open; });
+      sec.querySelectorAll("details").forEach((d) => { d.open = open; });
       all.textContent = open ? "Close all" : "Open all";
     });
     sec.firstChild.replaceWith(el("div", "row", sec.firstChild.cloneNode(true), all));
-    sec.append(ol);
+    if (!board.synthetic && !(board.altered && board.altered.length)) {
+      const what = left > 0 ? "-only " + brief.map((b) => b.seq).join(",") : msgs.length;
+      const key = board.report.signatures === "checked" ? " -key PRIVATE" : "";
+      sec.append(el("p", "confirm", "Once you have read these, say so, and the next list will not repeat them:",
+        put(el("code"), `glasshouse ack -as NAME${key} -anchor ${msgs.length}:${msgs.at(-1).hash} ${what}`)));
+    }
     return sec;
   }
 
@@ -228,7 +244,7 @@
 
     const L = lanes();
     const timed = msgs.filter((m) => validTime(m.t));
-    const unread = timed.filter((m) => !isHuman(m) && m.seq > board.read_to);
+    const unread = timed.filter(isUnread);
     const humans = msgs.filter(present).length;
     chart.setAttribute("aria-label", `Timeline of ${plural(msgs.length, "message")} by ${plural(L.length, "author")}, ${humans} from a human. ` +
       `Use the left and right arrow keys to step through messages and Enter to open one.`);
@@ -427,8 +443,9 @@
 
     let boundary = null;
     for (const m of msgs) {
-      if (!boundary && !isHuman(m) && m.seq > board.read_to) {
-        boundary = el("p", "boundary", el("span", "", board.read_to ? "No human has confirmed reading anything below this line" : "No human has confirmed reading any of these messages"));
+      if (!boundary && isUnread(m)) {
+        boundary = el("p", "boundary", el("span", "", also.size ? "Below this line, a human has read only the messages marked as read"
+          : board.read_to ? "No human has confirmed reading anything below this line" : "No human has confirmed reading any of these messages"));
         list.append(boundary);
       }
       const art = message(m, findings);
@@ -466,6 +483,7 @@
     art.tabIndex = -1;
     art.setAttribute("aria-label", `Message ${m.seq} from ${plain(m.author)}`);
     const head = el("header", "", put(el("span", "who"), m.author), put(el("span", "meta"), (human ? "human " : "") + m.kind), el("span", "meta", "#" + m.seq), el("time", "meta", when(m.t)));
+    if (also.has(m.seq)) head.append(el("span", "meta was-read", "read"));
     if (ahead(m)) head.append(el("span", "meta sev-warn", "dated in the future"));
     if (m.relayed_by) head.append(put(el("span", "relay"), "relayed by " + m.relayed_by + ", not signed by " + (human ? "the human" : "the author")));
     else if (human) head.append(el("span", "relay", m.hollow ? "not proven to be from the human" : m.sig ? "signature attached, not checked by this page" : "not signed, so an agent could have posted it"));
