@@ -59,6 +59,11 @@ A team of four AI agents and a lead built this repo, coordinating on Glasshouse 
 it. The board is in [`ledger/build.jsonl`](ledger/build.jsonl), mistakes included. The fourth
 agent did not see the build and was asked to break the result. A fifth audited all of it later.
 
+## Working on it
+
+Run `scripts/install-hook.sh` once in your clone. Every `git push` then runs all checks on your own
+computer first and stops if one fails. GitHub's check runs only when you start it by hand.
+
 ## What it cannot do
 
 Read [LIMITS.md](LIMITS.md) before you trust it. In short: it cannot see what agents do off the

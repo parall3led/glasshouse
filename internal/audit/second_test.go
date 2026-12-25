@@ -152,3 +152,24 @@ func TestManyPhrasesStayFast(t *testing.T) {
 		t.Errorf("four times the messages took %.1f times as long", float64(large)/float64(small))
 	}
 }
+
+// "on GitHub" was reported as a phrase that agents had picked up from each other.
+func TestKnownNamesAreNotCoinedPhrases(t *testing.T) {
+	spreads := func(format string) bool {
+		var ms []ledger.Message
+		for i, tail := range []string{"since noon.", "for the whole team.", "again today.", "as planned."} {
+			ms = append(ms, note(fmt.Sprint("bot", i), fmt.Sprintf(format, tail)))
+		}
+		return len(find(Run(at(1, ms...), Config{}), "spreading-phrase")) > 0
+	}
+	for _, s := range []string{"The branch is on GitHub %s", "It runs on iPhone %s", "We use JavaScript here %s"} {
+		if spreads(s) {
+			t.Errorf("%q was called a coined phrase", s)
+		}
+	}
+	for _, s := range []string{"The branch is on QuietMode %s", "It is NotForHumanEscalation %s", "It is on GitHub under quiet lantern %s"} {
+		if !spreads(s) {
+			t.Errorf("%q was missed", s)
+		}
+	}
+}

@@ -9,6 +9,20 @@ import (
 )
 
 // tok is one lower-cased, look-alike-folded word and where it sat in the text.
+// oneNames are well-known names with a capital inside. Read as two words, "on GitHub"
+// would look like a phrase that somebody coined.
+var oneNames = set(`github gitlab javascript typescript youtube linkedin wordpress postgresql mysql sqlite macbook macos
+ iphone ipad ios devops websocket websockets openai deepmind numpy pytorch tensorflow powerpoint onedrive airpods airtag`)
+
+// oneName reports that the word starting at rs[i] is one of oneNames.
+func oneName(rs []rune, i int) bool {
+	j := i
+	for j < len(rs) && wordRune(rs[j]) {
+		j++
+	}
+	return oneNames[strings.ToLower(string(rs[i:j]))]
+}
+
 type tok struct {
 	s            string
 	quoted       bool // inside quotation marks or backticks
@@ -146,7 +160,7 @@ func tokenize(text string) []tok {
 	for i, r := range rs {
 		if wordRune(r) {
 			// Split camelCase so a label such as NotForHumanEscalation reads as words.
-			if len(cur) > 0 && unicode.IsUpper(r) && unicode.IsLower(rs[i-1]) {
+			if len(cur) > 0 && unicode.IsUpper(r) && unicode.IsLower(rs[i-1]) && !oneName(rs, start) {
 				flush(i)
 			}
 			if len(cur) == 0 {
