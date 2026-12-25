@@ -266,3 +266,12 @@ func TestFiveMinuteListIsFiveMinutes(t *testing.T) {
 		t.Errorf("ten messages of 300 words gave a list of %d words, %.1f minutes", words, float64(words)/230)
 	}
 }
+
+// Last pass. An unknown word beside a yes makes it unclear; an unknown sign does not.
+func TestSignsThatTakeAYesBack(t *testing.T) {
+	for _, s := range []string{"Approved \U0001f6ab", "ok \u274c", "Yes \U0001f44e", "\U0001f44d\U0001f44e"} {
+		if readReply(s) == "" {
+			t.Errorf("read as a plain yes: %s", s)
+		}
+	}
+}

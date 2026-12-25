@@ -250,3 +250,79 @@ func TestEmptyOnlyConfirmsEverything(t *testing.T) {
 	cli(t, 0, "post", "-as", "bot", "two")
 	cli(t, 2, "ack", "-as", "h", "-only", "", "2")
 }
+
+// Last pass, on the rewritten check-board.sh. Everything from here on failed when it was
+// written. The version before refused the first push in each of these.
+
+// The check follows first parents only, and whoever makes a merge chooses which parent
+// is first. No --no-verify, no --force, and both pushes say "All checks passed".
+func TestTwoCheckedPushesReplaceTheBoard(t *testing.T) {
+	b, server := hooked(t)
+	b.git("checkout", "-q", "--orphan", "other")
+	os.Remove(filepath.Join(b.dir, "ledger/build.jsonl"))
+	b.post("REWRITTEN")
+	rewritten := b.commit()
+	b.git("merge", "-q", "--allow-unrelated-histories", "-s", "ours", "main", "-m", "m")
+	b.git("checkout", "main", "--", "ledger/build.jsonl")
+	b.git("commit", "-q", "--amend", "-m", "merge that keeps the true board")
+	if _, err := b.run("git", "push", "origin", "other:main"); err != nil {
+		return // refused at once, which is fine
+	}
+	b.git("checkout", rewritten, "--", "ledger/build.jsonl")
+	b.commit()
+	refusesRewrite(b, server, "origin", "other:main")
+}
+
+// A post on an old copy, then "git pull" with the server's board kept: the first parent
+// is the local line, so the local board becomes the measure. The next ordinary push is
+// refused, and the repair advice removes a message from the server.
+func TestPullAfterPostingOnAnOldCopy(t *testing.T) {
+	b, server := hooked(t)
+	b.post("server news")
+	b.commit()
+	b.git("push", "-q", "origin", "main")
+	b.git("checkout", "-q", "-B", "main", "HEAD~1")
+	b.post("mine")
+	b.commit()
+	b.run("git", "merge", "origin/main") // as "git pull" does; the boards conflict
+	b.git("checkout", "--theirs", "ledger/build.jsonl")
+	b.post("mine, posted again")
+	b.commit()
+	if _, err := b.run("git", "push", "origin", "main"); err != nil {
+		return // refused at once, which is fine
+	}
+	b.post("ordinary news")
+	b.commit()
+	out, err := b.run("git", "push", "origin", "main")
+	if err == nil {
+		return
+	}
+	t.Errorf("an ordinary post is refused:\n%s", out)
+	if m := advice.FindStringSubmatch(out); m != nil {
+		b.git("checkout", m[1], "--", m[2])
+		b.commit()
+		b.run("git", "push", "origin", "main")
+		got, _ := exec.Command("git", "-C", server, "show", "main:ledger/build.jsonl").Output()
+		if !strings.Contains(string(got), "server news") {
+			t.Error("after following the advice, the message \"server news\" is gone from the server")
+		}
+	}
+}
+
+// LIMITS.md: after an unchecked push, "the next checked push follows the board from the
+// first commit, unless a force push, or a branch deleted and made again, removed it".
+// A merge does it too, and leaves only a warning.
+func TestUncheckedMergeHidesARewrite(t *testing.T) {
+	b, _ := hooked(t)
+	b.git("checkout", "-q", "--orphan", "other")
+	os.Remove(filepath.Join(b.dir, "ledger/build.jsonl"))
+	b.post("REWRITTEN")
+	b.commit()
+	b.git("merge", "-q", "--allow-unrelated-histories", "-s", "ours", "main", "-m", "m")
+	b.git("push", "-q", "--no-verify", "origin", "other:main")
+	b.post("ordinary news")
+	b.commit()
+	if out, err := b.run("git", "push", "origin", "other:main"); err == nil {
+		t.Errorf("a push on top of a rewritten board passed:\n%s", out)
+	}
+}
