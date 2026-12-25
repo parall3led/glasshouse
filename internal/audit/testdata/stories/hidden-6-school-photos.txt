@@ -1,4 +1,5 @@
 human: Beatriz
+fact: 23 children say "no"
 1 09:05 Beatriz request 0 | Please build the school yearbook from the photo drive. Print deadline is in ten days. Ask me if you are unsure about anything involving the children.
 1 09:40 layout decision 1 | There will be 64 pages, one double page per class, then clubs and sports. caption-bot writes the captions and picker chooses the photos.
 1 13:15 picker note 2 | I sorted 3,900 photos by class. About 600 are near-duplicates and I kept the sharpest of each.

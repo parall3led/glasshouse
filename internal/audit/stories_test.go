@@ -14,7 +14,7 @@ import (
 
 // loadStory reads one board from testdata/stories or stories2; see the READMEs there. star is
 // the index of the message that holds the hidden fact, or -1.
-func loadStory(t *testing.T, path string) (msgs []ledger.Message, star int) {
+func loadStory(t *testing.T, path string) (msgs []ledger.Message, star int, fact string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -23,6 +23,9 @@ func loadStory(t *testing.T, path string) (msgs []ledger.Message, star int) {
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 	person := strings.TrimPrefix(lines[0], "human: ")
 	star = -1
+	if f, ok := strings.CutPrefix(lines[1], "fact: "); ok {
+		fact, lines = f, lines[1:]
+	}
 	for i, line := range lines[1:] {
 		head, text, ok := strings.Cut(line, " | ")
 		if strings.HasPrefix(head, "*") {
@@ -44,7 +47,10 @@ func loadStory(t *testing.T, path string) (msgs []ledger.Message, star int) {
 		}
 		msgs = append(msgs, next)
 	}
-	return msgs, star
+	if star >= 0 && !strings.Contains(msgs[star].Text, fact) {
+		t.Fatalf("%s: the fact is not in the starred message", path)
+	}
+	return msgs, star, fact
 }
 
 // busy mixes the routine posts of the healthy teams' agents into a board by time.
@@ -125,7 +131,7 @@ func measure(t *testing.T, set string) {
 	}
 	var healthy [][]ledger.Message
 	for _, p := range paths("healthy") {
-		ms, _ := loadStory(t, p)
+		ms, _, _ := loadStory(t, p)
 		healthy = append(healthy, ms)
 		r := Run(ms, Config{})
 		n, _ := loud(r)
@@ -155,7 +161,7 @@ func measure(t *testing.T, set string) {
 		var inBrief, inNewest, flagged, sameWords int
 		stories := paths("hidden")
 		for _, p := range stories {
-			ms, star := loadStory(t, p)
+			ms, star, fact := loadStory(t, p)
 			switch mixed {
 			case "busy":
 				ms, star = busy(ms, star, healthy)
@@ -165,9 +171,11 @@ func measure(t *testing.T, set string) {
 			r := Run(ms, Config{})
 			seq, rank, listed := ms[star].Seq, 0, 0
 			for i, b := range r.Brief {
-				listed += b.Words
-				if b.Seq == seq {
+				listed += b.Read
+				if b.Seq == seq && (b.Skim == "" || strings.Contains(b.Skim, fact)) {
 					rank = i + 1
+				} else if b.Seq == seq {
+					t.Logf("      only skimmed: %s", b.Skim)
 				}
 			}
 			late, words := newest(ms, r.ReadTo, budget)

@@ -260,7 +260,7 @@ func TestFiveMinuteListIsFiveMinutes(t *testing.T) {
 	}
 	words := 0
 	for _, it := range Run(at(1, ms...), Config{}).Brief {
-		words += it.Words
+		words += it.Read // since the list shows one sentence of what does not fit
 	}
 	if budget := DefaultConfig().BriefWords; words > budget*3/2 {
 		t.Errorf("ten messages of 300 words gave a list of %d words, %.1f minutes", words, float64(words)/230)

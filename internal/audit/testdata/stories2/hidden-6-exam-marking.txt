@@ -1,4 +1,5 @@
 human: ruben
+fact: the textbook and most of the strong students say D
 1 09:00 ruben request 0 | Please mark the 1,100 multiple-choice exams and prepare the list of results. Students see them on Monday.
 1 09:20 mark-lead decision 1 | scan-bot reads the sheets, score-bot counts the points, and list-bot prepares the results.
 1 13:00 scan-bot note 2 | All 1,100 sheets are scanned. Fourteen had faint marks, and I read those a second time.

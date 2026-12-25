@@ -29,7 +29,7 @@ const usage = `usage: glasshouse <command> [flags]
   post -as NAME [-kind K] [-re SEQ] [-refs a,b] [-key PRIVATE] TEXT   post a message; TEXT - reads standard input
   read [-since SEQ] [-pub PUBLIC]                                     print messages
   ack -as NAME [-key PRIVATE] SEQ                                     human: "I have read up to SEQ"
-      -as NAME [-key PRIVATE] -only SEQ,SEQ                           human: "I have read these and nothing else"
+      -as NAME [-key PRIVATE] -only SEQ,SEQ [-skimmed SEQ,SEQ]        human: "I have read these and nothing else"
       [-anchor SEQ:HASH]                                              refuse if what you read, up to SEQ, has changed
   verify [-anchor SEQ:HASH] [-pub PUBLIC]                             check nothing was altered
          [-extends OLD.jsonl [-allow-new]]                            and that it only adds to an earlier copy
@@ -217,7 +217,8 @@ func post(fs *flag.FlagSet, args []string, out, _ io.Writer) error {
 func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	as := fs.String("as", "", "human's name")
 	key := fs.String("key", "", "human's private key file, to sign the message")
-	only := fs.String("only", "", "comma-separated numbers of the only messages you read, instead of everything up to one")
+	fs.String("only", "", "comma-separated numbers of the only messages you read, instead of everything up to one")
+	fs.String("skimmed", "", "comma-separated numbers of messages of which you read one sentence; they stay unread")
 	anchor := fs.String("anchor", "", "SEQ:HASH from brief or anchor; refuse if messages up to SEQ have changed, or if you confirm later ones")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -228,18 +229,32 @@ func ack(fs *flag.FlagSet, args []string, out, errw io.Writer) error {
 	m := ledger.Message{Author: *as, Role: ledger.Human}
 	var seqs []int
 	given := false // an empty -only, as from an unset variable, must not mean "everything"
-	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "only" })
-	if given {
-		for _, s := range strings.Split(*only, ",") {
+	var lists [2][]int
+	var bad error
+	fs.Visit(func(f *flag.Flag) {
+		k := slices.Index([]string{"only", "skimmed"}, f.Name)
+		if k < 0 {
+			return
+		}
+		given = true
+		for _, s := range strings.Split(f.Value.String(), ",") {
 			n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "#"))
 			if err != nil || n < 1 {
-				return fmt.Errorf("%w: -only needs message numbers such as 14,16,18, not %q", errUsage, s)
+				bad = fmt.Errorf("%w: -%s needs message numbers such as 14,16,18, not %q", errUsage, f.Name, s)
+				return
 			}
-			seqs = append(seqs, n)
+			lists[k] = append(lists[k], n)
 		}
-		slices.Sort(seqs)
-		seqs = slices.Compact(seqs)
-		m.Kind, m.Text = ledger.KindNote, audit.Receipt(seqs)
+		slices.Sort(lists[k])
+		lists[k] = slices.Compact(lists[k])
+		seqs = append(seqs, lists[k]...)
+	})
+	if bad != nil {
+		return bad
+	}
+	slices.Sort(seqs)
+	if given {
+		m.Kind, m.Text = ledger.KindNote, audit.Receipt(lists[0], lists[1])
 	} else if n, err := strconv.Atoi(fs.Arg(0)); err == nil {
 		m.Kind, m.ReplyTo, m.Text = ledger.KindAck, n, fmt.Sprintf("Read everything up to #%d.", n)
 	}

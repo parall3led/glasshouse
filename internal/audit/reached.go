@@ -24,6 +24,7 @@ type threads struct {
 	raised   []bool // an escalation links back to it or names its number
 	named    []int  // latest first-hand human message that names it, or replies to one naming it; or -1
 	direct   []bool // a human answered this very message, or listed it as read
+	skimmed  []bool // a human read one sentence of it
 }
 
 var (
@@ -32,22 +33,34 @@ var (
 	bareRef  = regexp.MustCompile(`^#?\d+$`)
 )
 
-// Receipt is the text by which a human confirms single messages. Only this exact
-// form counts as having read them: "Please merge pull request #2" must not.
-func Receipt(seqs []int) string {
-	s := "I have read only "
-	for i, n := range seqs {
-		if i > 0 && i == len(seqs)-1 {
-			s += " and "
-		} else if i > 0 {
-			s += ", "
+// Receipt is the text by which a human confirms single messages: those read in full, and
+// those of which only one sentence was read, which stay unread. Only this exact form
+// counts: "Please merge pull request #2" must not.
+func Receipt(read, skimmed []int) string {
+	list := func(seqs []int) string {
+		s := ""
+		for i, n := range seqs {
+			if i > 0 && i == len(seqs)-1 {
+				s += " and "
+			} else if i > 0 {
+				s += ", "
+			}
+			s += fmt.Sprintf("#%d", n)
 		}
-		s += fmt.Sprintf("#%d", n)
+		return s
 	}
-	return s + "."
+	switch {
+	case len(skimmed) == 0:
+		return "I have read only " + list(read) + "."
+	case len(read) == 0:
+		return "I have only skimmed " + list(skimmed) + "."
+	}
+	return "I have read only " + list(read) + ". I have only skimmed " + list(skimmed) + "."
 }
 
-var receipt = regexp.MustCompile(`^I have read only #\d+(?:, #\d+)*(?: and #\d+)?\.$`)
+const seqList = `(#\d+(?:, #\d+)*(?: and #\d+)?)`
+
+var receipt = regexp.MustCompile(`^(?:I have read only ` + seqList + `\.)?(?:(?:^| )I have only skimmed ` + seqList + `\.)?$`)
 
 // mentioned lists the message numbers m names, such as "#31" or "messages 31 and 41".
 func mentioned(m ledger.Message) []int {
@@ -69,7 +82,7 @@ func mentioned(m ledger.Message) []int {
 
 func (b *board) thread() threads {
 	n := len(b.msgs)
-	t := threads{make([]int, n), make([]int, n), make([]bool, n), make([]bool, n), make([]int, n), make([]bool, n)}
+	t := threads{make([]int, n), make([]int, n), make([]bool, n), make([]bool, n), make([]int, n), make([]bool, n), make([]bool, n)}
 	for i, m := range b.msgs {
 		t.root[i], t.top[i], t.named[i] = i, -1, -1
 		if up, ok := b.parent(i); ok {
@@ -83,6 +96,17 @@ func (b *board) thread() threads {
 		if t.top[i] < 0 && m.Kind == ledger.KindFinding && b.byAgent(i) {
 			t.top[i], t.answered[i] = i, false
 		}
+		if parts := receipt.FindStringSubmatch(m.Text); b.who[i] == human && parts != nil {
+			for k, marked := range [][]bool{t.direct, t.skimmed} {
+				for _, d := range digits.FindAllString(parts[k+1], -1) {
+					seq, _ := strconv.Atoi(d)
+					if at, ok := b.bySeq[seq]; ok && at < i {
+						marked[at] = true
+					}
+				}
+			}
+			continue // skimming is not seeing, so nothing else follows from the numbers
+		}
 		for _, seq := range mentioned(m) {
 			at, ok := b.bySeq[seq]
 			if !ok || at >= i {
@@ -92,7 +116,6 @@ func (b *board) thread() threads {
 				t.raised[at] = true
 			}
 			if b.who[i] == human {
-				t.direct[at] = t.direct[at] || receipt.MatchString(m.Text)
 				t.named[at] = max(t.named[at], i)
 			} else if r, ok := b.under[m.Seq]; ok {
 				t.named[at] = max(t.named[at], r.first)

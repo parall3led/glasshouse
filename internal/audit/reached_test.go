@@ -168,8 +168,9 @@ func TestBrief(t *testing.T) {
 		say("mark", kNote, 12, "Close it."),
 		long,
 	), Config{})
-	// An alarm names 10. The time that is left goes to 3, 6, 7 and the last note. 14 is too long.
-	if got, want := seqsOf(r), []int{11, 9, 5, 8, 2, 4, 10, 3, 6, 7, 15}; !reflect.DeepEqual(got, want) {
+	// An alarm names 10. The time that is left goes to 3, 6, 7 and the last note. 14 is too
+	// long to show in full, so it comes last, as one piece of text.
+	if got, want := seqsOf(r), []int{11, 9, 5, 8, 2, 4, 10, 3, 6, 7, 15, 14}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v %+v", got, want, r.Brief)
 	}
 	for i, it := range r.Brief {
@@ -177,7 +178,12 @@ func TestBrief(t *testing.T) {
 			t.Errorf("item %d: extra is %v", i, it.Extra)
 		}
 	}
-	if r.BriefLeftOut != 1 {
+	for _, it := range r.Brief {
+		if (it.Skim != "") != (it.Seq == 14) || it.Read > it.Words || it.Skim == "" && it.Read != it.Words {
+			t.Errorf("skimmed: %+v", it)
+		}
+	}
+	if r.BriefLeftOut != 0 {
 		t.Errorf("left out %d of %d", r.BriefLeftOut, r.Stats.UnreadMessages)
 	}
 	for _, b := range r.Brief {
@@ -188,7 +194,7 @@ func TestBrief(t *testing.T) {
 
 	// When nothing needs a person, what is listed says that it only fills the time.
 	r = Run(at(1, note("a", "Hi."), note("b", "Working."), long), Config{})
-	if got := seqsOf(r); !reflect.DeepEqual(got, []int{1, 2, 4}) || r.BriefLeftOut != 1 || !r.Brief[0].Extra {
+	if got := seqsOf(r); !reflect.DeepEqual(got, []int{1, 2, 4, 3}) || r.BriefLeftOut != 0 || !r.Brief[0].Extra {
 		t.Errorf("filler: %+v left %d", r.Brief, r.BriefLeftOut)
 	}
 	// When everything unread fits, all of it is listed, with what matters first.
@@ -210,7 +216,7 @@ func TestBrief(t *testing.T) {
 	flood = append(flood, say("b", kEsc, 0, strings.Repeat("of ", 5000)), say("c", kFind, 0, plain))
 	r = Run(at(1, flood...), Config{})
 	got := seqsOf(r)
-	if !slices.Contains(got, 201) || !slices.Contains(got, 202) || len(got) > 40 {
+	if !slices.Contains(got, 201) || !slices.Contains(got, 202) || len(got) > 60 {
 		t.Errorf("flooded: %v", got)
 	}
 	i := slices.Index(got, 201)
